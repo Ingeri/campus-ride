@@ -7,18 +7,24 @@ import java.sql.Statement;
 import java.util.HashMap;
 import java.util.Map;
 
-/** MySQL persistence for the shared campus ride data. */
-public final class Database {
-    private Database() { }
+/** MySQL repository implementation used by CampusController. */
+public final class Database implements CampusRepository {
+    public Database() { }
 
-    private static Connection connect() throws SQLException {
+    private Connection connect() throws SQLException {
+        try {
+            Class.forName("com.mysql.cj.jdbc.Driver");
+        } catch (ClassNotFoundException e) {
+            throw new SQLException("MySQL Connector/J is missing from the runtime classpath", e);
+        }
         String url = System.getenv().getOrDefault("CAMPUS_DB_URL", "jdbc:mysql://localhost:3306/campus_ride?useSSL=false&serverTimezone=UTC");
         String user = System.getenv().getOrDefault("CAMPUS_DB_USER", "root");
         String password = System.getenv().getOrDefault("CAMPUS_DB_PASSWORD", "");
         return DriverManager.getConnection(url, user, password);
     }
 
-    public static void load() {
+    @Override
+    public boolean load() {
         try (Connection c = connect()) {
             CampusDataStore.routes.clear(); CampusDataStore.buses.clear(); CampusDataStore.bookings.clear();
             Map<Integer, String> routeNames = new HashMap<>();
@@ -34,16 +40,22 @@ public final class Database {
             try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery("SELECT passenger_name, passenger_role, route_id, bus_plate, seats, round_trip, total_fare FROM bookings ORDER BY id")) {
                 while (rs.next()) CampusDataStore.bookings.add(new CampusDataStore.BookingItem(rs.getString("passenger_name"), rs.getString("passenger_role"), routeNames.get(rs.getInt("route_id")), rs.getString("bus_plate"), rs.getInt("seats"), rs.getBoolean("round_trip"), rs.getDouble("total_fare")));
             }
-            if (CampusDataStore.routes.isEmpty()) { CampusDataStore.seedDefaults(); saveAll(); }
+            if (CampusDataStore.routes.isEmpty()) {
+                CampusDataStore.seedDefaults();
+                return save();
+            }
+            return true;
         } catch (SQLException e) {
             CampusDataStore.routes.clear(); CampusDataStore.buses.clear(); CampusDataStore.bookings.clear();
             CampusDataStore.seedDefaults();
-            System.err.println("Database unavailable; using demonstration data. " + e.getMessage());
+            System.err.println("MySQL connection failed: " + e.getMessage());
+            return false;
         }
     }
 
     /** Saves a consistent snapshot of all shared records. */
-    public static void saveAll() {
+    @Override
+    public boolean save() {
         try (Connection c = connect()) {
             c.setAutoCommit(false);
             try (Statement s = c.createStatement()) {
@@ -74,8 +86,9 @@ public final class Database {
                 p.executeBatch();
             }
             c.commit();
+            return true;
         } catch (SQLException e) {
-            System.err.println("Could not save campus data to MySQL: " + e.getMessage());
+            return false;
         }
     }
 }

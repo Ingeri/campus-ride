@@ -97,7 +97,7 @@ public class AddBusForm extends JFrame {
         Object selected = routeCombo.getSelectedItem();
         String route = selected instanceof CampusDataStore.RouteItem item ? item.summary() : "Unassigned";
         CampusDataStore.buses.add(new CampusDataStore.BusItem(plate, driver, capacity, route));
-        Database.saveAll();
+        CampusController.saveChanges();
         UITheme.showMessage(this, "Bus " + plate + " has been added.", "Bus added");
         clearFields();
     }

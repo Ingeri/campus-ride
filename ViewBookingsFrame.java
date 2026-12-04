@@ -174,7 +174,7 @@ public class ViewBookingsFrame extends JFrame {
         booking.roundTrip = roundTrip.isSelected();
         booking.totalFare = selectedRoute.baseFare * seatCount
                 * CampusDataStore.discountMultiplier(booking.passengerRole) * (booking.roundTrip ? 2 : 1);
-        Database.saveAll();
+        CampusController.saveChanges();
         refreshTable();
     }
 
@@ -186,7 +186,7 @@ public class ViewBookingsFrame extends JFrame {
         }
         if (!UITheme.showConfirm(this, "Delete the booking for " + booking.passengerName + "?")) return;
         CampusDataStore.bookings.remove(booking);
-        Database.saveAll();
+        CampusController.saveChanges();
         refreshTable();
     }
 
@@ -214,6 +214,7 @@ public class ViewBookingsFrame extends JFrame {
     }
 
     public static void main(String[] args) {
+        CampusController.initialize();
         SwingUtilities.invokeLater(() -> new ViewBookingsFrame().setVisible(true));
     }
 }

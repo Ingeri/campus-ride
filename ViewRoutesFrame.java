@@ -169,7 +169,7 @@ public class ViewRoutesFrame extends JFrame {
                         * (booking.roundTrip ? 2 : 1);
             }
         }
-        Database.saveAll();
+        CampusController.saveChanges();
         refreshTable();
     }
 
@@ -188,7 +188,7 @@ public class ViewRoutesFrame extends JFrame {
         CampusDataStore.buses.stream().filter(bus -> summary.equals(bus.assignedRoute))
                 .forEach(bus -> bus.assignedRoute = "Unassigned");
         CampusDataStore.bookings.removeIf(booking -> summary.equals(booking.routeSummary));
-        Database.saveAll();
+        CampusController.saveChanges();
         refreshTable();
     }
 
@@ -216,6 +216,7 @@ public class ViewRoutesFrame extends JFrame {
     }
 
     public static void main(String[] args) {
+        CampusController.initialize();
         SwingUtilities.invokeLater(() -> new ViewRoutesFrame().setVisible(true));
     }
 }

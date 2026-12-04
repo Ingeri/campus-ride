@@ -179,7 +179,7 @@ public class ViewBusesFrame extends JFrame {
             CampusDataStore.bookings.stream().filter(booking -> booking.busPlate.equals(oldPlate))
                     .forEach(booking -> booking.busPlate = updatedPlate);
         }
-        Database.saveAll();
+        CampusController.saveChanges();
         refreshTable();
     }
 
@@ -196,7 +196,7 @@ public class ViewBusesFrame extends JFrame {
         String plate = bus.plateNumber;
         CampusDataStore.buses.remove(bus);
         CampusDataStore.bookings.removeIf(booking -> booking.busPlate.equals(plate));
-        Database.saveAll();
+        CampusController.saveChanges();
         refreshTable();
     }
 

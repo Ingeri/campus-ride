@@ -80,6 +80,7 @@ public class Welcome extends JFrame {
     }
 
     public static void main(String[] args) {
+        CampusController.initialize();
         SwingUtilities.invokeLater(() -> new Welcome().setVisible(true));
     }
 }

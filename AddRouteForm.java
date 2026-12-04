@@ -114,7 +114,7 @@ public class AddRouteForm extends JFrame {
             bus.assignedRoute = route.summary();
             assigned = bus.plateNumber;
         }
-        Database.saveAll();
+        CampusController.saveChanges();
         UITheme.showMessage(this, "Added " + route + ". Assigned bus: " + assigned + ".", "Route added");
         clearFields();
     }
@@ -130,7 +130,7 @@ public class AddRouteForm extends JFrame {
         }
         Object selectedBus = busCombo.getSelectedItem();
         if (selectedBus instanceof CampusDataStore.BusItem bus) bus.assignedRoute = route.summary();
-        Database.saveAll();
+        CampusController.saveChanges();
         String assigned = selectedBus instanceof CampusDataStore.BusItem bus ? bus.plateNumber : "Unassigned";
         UITheme.showMessage(this, route.summary() + " is now assigned to " + assigned + ".", "Assignment updated");
         existingRouteCombo.setSelectedIndex(0);
@@ -157,6 +157,7 @@ public class AddRouteForm extends JFrame {
     }
 
     public static void main(String[] args) {
+        CampusController.initialize();
         SwingUtilities.invokeLater(() -> new AddRouteForm().setVisible(true));
     }
 }

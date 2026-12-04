@@ -192,7 +192,7 @@ public class AddBookingForm extends JFrame {
                 * (roundTripBox.isSelected() ? 2 : 1);
         CampusDataStore.bookings.add(new CampusDataStore.BookingItem(passenger, selectedRole(), route.summary(),
                 bus.plateNumber, seats, roundTripBox.isSelected(), fare));
-        Database.saveAll();
+        CampusController.saveChanges();
         UITheme.showMessage(this, "Booking saved. Total fare: " + String.format("%,.0f RWF", fare), "Booking confirmed");
         clearFields();
     }
@@ -227,6 +227,7 @@ public class AddBookingForm extends JFrame {
     }
 
     public static void main(String[] args) {
+        CampusController.initialize();
         SwingUtilities.invokeLater(() -> new AddBookingForm().setVisible(true));
     }
 }

@@ -86,7 +86,6 @@ public final class CampusDataStore {
 
     static {
         seedDefaults();
-        Database.load();
     }
 
     static void seedDefaults() {

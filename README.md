@@ -55,14 +55,14 @@ This is a small, flat Java project with no package declarations or external libr
 | `ReportsFrame.java`                                                     | Calculates and displays summary metrics and breakdown tables.                                               |
 | `UITheme.java`                                                          | Shared Swing component styling and dialog helpers.                                                          |
 
-The data flow is: a window reads or changes the shared lists in `CampusDataStore`; `Database` loads those lists from MySQL at startup and saves a snapshot after each change. If MySQL is unavailable, the app starts with demonstration data and prints a message in the terminal; after the connection is fixed, that demonstration data is inserted when the database tables are empty.
+The MVC structure is: Swing windows are the views, `CampusDataStore` is the model, and `CampusController` coordinates startup and saving through the `CampusRepository` interface implemented by `Database`. If MySQL is unavailable, the app uses demonstration data for that run and reports the connection issue in the terminal; data changes are saved when storage is connected. When connected to empty tables, the app inserts the demonstration records.
 
 ## MySQL setup (phpMyAdmin)
 
 1. Start MySQL and open phpMyAdmin.
 2. Open the **Import** tab, choose `schema.sql` from this project, and run it. It creates the `campus_ride` database and its `routes`, `buses`, and `bookings` tables. The app adds sample records the first time it connects to empty tables.
-3. Download MySQL Connector/J and add its JAR to the Java classpath, for example at `lib/mysql-connector-j.jar`.
-4. Set connection environment variables if your MySQL login differs from the defaults:
+3. Install Maven if it is not already installed. `pom.xml` declares and downloads MySQL Connector/J as a project dependency, so you no longer need to find and add the driver JAR by hand.
+4. Set connection environment variables for your MySQL login:
 
 ```sh
 export CAMPUS_DB_URL='jdbc:mysql://localhost:3306/campus_ride?useSSL=false&serverTimezone=UTC'
@@ -70,24 +70,22 @@ export CAMPUS_DB_USER='root'
 export CAMPUS_DB_PASSWORD='your_mysql_password'
 ```
 
-The default is user `root` with an empty password. Change these values to match your MySQL account. The JDBC code is in `Database.java`.
+The defaults are user `root` with an empty password. Change these values to match your local MySQL account. Keep the password in the environment variable rather than in Java source. `Database.java` is the database repository; `CampusController.java` coordinates startup and saves; Swing windows are the views and `CampusDataStore.java` is the model.
 
-Compile and start with the connector JAR on the classpath (adjust the JAR path if needed):
+From the project directory, launch the app with:
 
 ```sh
-javac -cp 'lib/mysql-connector-j.jar:.' *.java
-java -cp 'lib/mysql-connector-j.jar:.' Gui
+./run.sh
 ```
 
-On Windows, use `;` instead of `:` in the classpath. Without the driver JAR, the app can still open with demonstration data but cannot save to MySQL.
+The script runs `mvn compile exec:java`, which includes the MySQL driver automatically. Run `mvn compile` if you only want to compile. The command `java Gui` by itself does not include Maven dependencies, so it will not find the MySQL driver.
 
 ## Run the application
 
-Install a JDK, then run these commands from the project directory:
+Install a JDK and Maven, then run from the project directory:
 
 ```sh
-javac *.java
-java Gui
+./run.sh
 ```
 
 The `*.class` files produced by compilation are ignored by Git. You can also start individual screens during development by running their class if it has its own `main` method; `Gui` is the normal application entry point.
