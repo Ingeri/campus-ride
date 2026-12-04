@@ -1,3 +1,8 @@
+package views;
+
+import models.CampusDataStore;
+import controllers.CampusController;
+
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -169,17 +174,7 @@ public class ViewBusesFrame extends JFrame {
         }
         Object selectedRoute = route.getSelectedItem();
         String newRoute = selectedRoute instanceof CampusDataStore.RouteItem item ? item.summary() : "Unassigned";
-        String oldPlate = bus.plateNumber;
-        bus.plateNumber = newPlate;
-        bus.driverName = newDriver;
-        bus.capacity = newCapacity;
-        bus.assignedRoute = newRoute;
-        if (!oldPlate.equals(newPlate)) {
-            String updatedPlate = newPlate;
-            CampusDataStore.bookings.stream().filter(booking -> booking.busPlate.equals(oldPlate))
-                    .forEach(booking -> booking.busPlate = updatedPlate);
-        }
-        CampusController.saveChanges();
+        CampusController.updateBus(bus, newPlate, newDriver, newCapacity, newRoute);
         refreshTable();
     }
 
@@ -193,10 +188,7 @@ public class ViewBusesFrame extends JFrame {
                 .filter(booking -> booking.busPlate.equals(bus.plateNumber)).count();
         if (!UITheme.showConfirm(this, "Delete bus " + bus.plateNumber + "?" +
                 (relatedBookings == 0 ? "" : " Its " + relatedBookings + " related booking(s) will also be removed."))) return;
-        String plate = bus.plateNumber;
-        CampusDataStore.buses.remove(bus);
-        CampusDataStore.bookings.removeIf(booking -> booking.busPlate.equals(plate));
-        CampusController.saveChanges();
+        CampusController.deleteBus(bus);
         refreshTable();
     }
 

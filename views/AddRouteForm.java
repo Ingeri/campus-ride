@@ -1,3 +1,8 @@
+package views;
+
+import models.CampusDataStore;
+import controllers.CampusController;
+
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -107,14 +112,10 @@ public class AddRouteForm extends JFrame {
             UITheme.showError(this, "That route already exists.");
             return;
         }
-        CampusDataStore.routes.add(route);
         Object selected = busCombo.getSelectedItem();
-        String assigned = "Unassigned";
-        if (selected instanceof CampusDataStore.BusItem bus) {
-            bus.assignedRoute = route.summary();
-            assigned = bus.plateNumber;
-        }
-        CampusController.saveChanges();
+        CampusDataStore.BusItem assignedBus = selected instanceof CampusDataStore.BusItem bus ? bus : null;
+        CampusController.addRoute(route, assignedBus);
+        String assigned = assignedBus == null ? "Unassigned" : assignedBus.plateNumber;
         UITheme.showMessage(this, "Added " + route + ". Assigned bus: " + assigned + ".", "Route added");
         clearFields();
     }
@@ -125,13 +126,10 @@ public class AddRouteForm extends JFrame {
             UITheme.showError(this, "Choose an existing route first.");
             return;
         }
-        for (CampusDataStore.BusItem bus : CampusDataStore.buses) {
-            if (route.summary().equals(bus.assignedRoute)) bus.assignedRoute = "Unassigned";
-        }
         Object selectedBus = busCombo.getSelectedItem();
-        if (selectedBus instanceof CampusDataStore.BusItem bus) bus.assignedRoute = route.summary();
-        CampusController.saveChanges();
-        String assigned = selectedBus instanceof CampusDataStore.BusItem bus ? bus.plateNumber : "Unassigned";
+        CampusDataStore.BusItem assignedBus = selectedBus instanceof CampusDataStore.BusItem bus ? bus : null;
+        CampusController.assignBus(route, assignedBus);
+        String assigned = assignedBus == null ? "Unassigned" : assignedBus.plateNumber;
         UITheme.showMessage(this, route.summary() + " is now assigned to " + assigned + ".", "Assignment updated");
         existingRouteCombo.setSelectedIndex(0);
     }

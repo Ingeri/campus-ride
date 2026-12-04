@@ -1,3 +1,8 @@
+package views;
+
+import models.CampusDataStore;
+import controllers.CampusController;
+
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -147,29 +152,15 @@ public class ViewRoutesFrame extends JFrame {
             UITheme.showError(this, "Enter a route name and a positive numeric fare.");
             return;
         }
-        String oldSummary = route.summary();
         String newSummary = newFrom + " -> " + newTo;
         CampusDataStore.RouteItem duplicate = CampusDataStore.findRoute(newSummary);
         if (duplicate != null && duplicate != route) {
             UITheme.showError(this, "Another route already uses that name.");
             return;
         }
-        route.from = newFrom;
-        route.to = newTo;
-        route.baseFare = newFare;
-        for (CampusDataStore.BusItem bus : CampusDataStore.buses) {
-            if (oldSummary.equals(bus.assignedRoute)) bus.assignedRoute = "Unassigned";
-        }
         Object assigned = buses.getSelectedItem();
-        if (assigned instanceof CampusDataStore.BusItem bus) bus.assignedRoute = newSummary;
-        for (CampusDataStore.BookingItem booking : CampusDataStore.bookings) {
-            if (booking.routeSummary.equals(oldSummary)) {
-                booking.routeSummary = newSummary;
-                booking.totalFare = newFare * booking.seats * CampusDataStore.discountMultiplier(booking.passengerRole)
-                        * (booking.roundTrip ? 2 : 1);
-            }
-        }
-        CampusController.saveChanges();
+        CampusDataStore.BusItem assignedBus = assigned instanceof CampusDataStore.BusItem bus ? bus : null;
+        CampusController.updateRoute(route, newFrom, newTo, newFare, assignedBus);
         refreshTable();
     }
 
@@ -183,12 +174,7 @@ public class ViewRoutesFrame extends JFrame {
                 .filter(booking -> booking.routeSummary.equals(route.summary())).count();
         if (!UITheme.showConfirm(this, "Delete " + route.summary() + "?" +
                 (relatedBookings == 0 ? "" : " Its " + relatedBookings + " related booking(s) will also be removed."))) return;
-        String summary = route.summary();
-        CampusDataStore.routes.remove(route);
-        CampusDataStore.buses.stream().filter(bus -> summary.equals(bus.assignedRoute))
-                .forEach(bus -> bus.assignedRoute = "Unassigned");
-        CampusDataStore.bookings.removeIf(booking -> summary.equals(booking.routeSummary));
-        CampusController.saveChanges();
+        CampusController.deleteRoute(route);
         refreshTable();
     }
 

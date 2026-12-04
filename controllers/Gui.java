@@ -1,3 +1,7 @@
+package controllers;
+
+import views.Welcome;
+
 public class Gui {
     public static void main(String[] args) {
         CampusController.initialize();

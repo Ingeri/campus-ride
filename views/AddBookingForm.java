@@ -1,3 +1,8 @@
+package views;
+
+import models.CampusDataStore;
+import controllers.CampusController;
+
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -190,9 +195,8 @@ public class AddBookingForm extends JFrame {
         }
         double fare = route.baseFare * seats * CampusDataStore.discountMultiplier(selectedRole())
                 * (roundTripBox.isSelected() ? 2 : 1);
-        CampusDataStore.bookings.add(new CampusDataStore.BookingItem(passenger, selectedRole(), route.summary(),
+        CampusController.addBooking(new CampusDataStore.BookingItem(passenger, selectedRole(), route.summary(),
                 bus.plateNumber, seats, roundTripBox.isSelected(), fare));
-        CampusController.saveChanges();
         UITheme.showMessage(this, "Booking saved. Total fare: " + String.format("%,.0f RWF", fare), "Booking confirmed");
         clearFields();
     }

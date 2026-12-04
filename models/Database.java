@@ -1,3 +1,5 @@
+package models;
+
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -19,7 +21,7 @@ public final class Database implements CampusRepository {
         }
         String url = System.getenv().getOrDefault("CAMPUS_DB_URL", "jdbc:mysql://localhost:3306/campus_ride?useSSL=false&serverTimezone=UTC");
         String user = System.getenv().getOrDefault("CAMPUS_DB_USER", "root");
-        String password = System.getenv().getOrDefault("CAMPUS_DB_PASSWORD", "");
+        String password = System.getenv().getOrDefault("CAMPUS_DB_PASSWORD", "Ingeri@49276");
         return DriverManager.getConnection(url, user, password);
     }
 

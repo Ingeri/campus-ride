@@ -25,14 +25,18 @@
         <artifactId>maven-compiler-plugin</artifactId>
         <version>3.13.0</version>
         <configuration>
-          <includes><include>*.java</include></includes>
+          <includes>
+            <include>models/**/*.java</include>
+            <include>views/**/*.java</include>
+            <include>controllers/**/*.java</include>
+          </includes>
         </configuration>
       </plugin>
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>exec-maven-plugin</artifactId>
         <version>3.3.0</version>
-        <configuration><mainClass>Gui</mainClass></configuration>
+        <configuration><mainClass>controllers.Gui</mainClass></configuration>
       </plugin>
     </plugins>
   </build>

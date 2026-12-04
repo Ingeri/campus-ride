@@ -1,3 +1,8 @@
+package views;
+
+import models.CampusDataStore;
+import controllers.CampusController;
+
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -96,8 +101,7 @@ public class AddBusForm extends JFrame {
         }
         Object selected = routeCombo.getSelectedItem();
         String route = selected instanceof CampusDataStore.RouteItem item ? item.summary() : "Unassigned";
-        CampusDataStore.buses.add(new CampusDataStore.BusItem(plate, driver, capacity, route));
-        CampusController.saveChanges();
+        CampusController.addBus(new CampusDataStore.BusItem(plate, driver, capacity, route));
         UITheme.showMessage(this, "Bus " + plate + " has been added.", "Bus added");
         clearFields();
     }

@@ -1,3 +1,8 @@
+package views;
+
+import models.CampusDataStore;
+import controllers.CampusController;
+
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -166,15 +171,8 @@ public class ViewBookingsFrame extends JFrame {
             UITheme.showError(this, "Only " + available + " seat(s) remain on the selected bus for this route.");
             return;
         }
-        booking.passengerName = passenger.getText().trim();
-        booking.passengerRole = (String) role.getSelectedItem();
-        booking.routeSummary = selectedRoute.summary();
-        booking.busPlate = selectedBus.plateNumber;
-        booking.seats = seatCount;
-        booking.roundTrip = roundTrip.isSelected();
-        booking.totalFare = selectedRoute.baseFare * seatCount
-                * CampusDataStore.discountMultiplier(booking.passengerRole) * (booking.roundTrip ? 2 : 1);
-        CampusController.saveChanges();
+        CampusController.updateBooking(booking, passenger.getText().trim(), (String) role.getSelectedItem(),
+                selectedRoute, selectedBus, seatCount, roundTrip.isSelected());
         refreshTable();
     }
 
@@ -185,8 +183,7 @@ public class ViewBookingsFrame extends JFrame {
             return;
         }
         if (!UITheme.showConfirm(this, "Delete the booking for " + booking.passengerName + "?")) return;
-        CampusDataStore.bookings.remove(booking);
-        CampusController.saveChanges();
+        CampusController.deleteBooking(booking);
         refreshTable();
     }
 
