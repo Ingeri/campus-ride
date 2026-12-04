@@ -1,0 +1,14 @@
+# Compiled Java class files
+*.class
+
+# Build / IDE folders (helpful to keep your repo clean)
+bin/
+out/
+target/
+*.jar
+.classpath
+.project
+.settings/
+.vscode/
+.idea/
+*.iml
