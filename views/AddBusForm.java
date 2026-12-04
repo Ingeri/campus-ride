@@ -17,7 +17,7 @@ import javax.swing.JTextField;
 
 public class AddBusForm extends JFrame {
     private final JTextField plateField = UITheme.textField();
-    private final JTextField driverField = UITheme.textField();
+    private final JComboBox<Object> driverCombo = new JComboBox<>();
     private final JTextField capacityField = UITheme.textField();
     private final JComboBox<Object> routeCombo = new JComboBox<>();
 
@@ -35,6 +35,12 @@ public class AddBusForm extends JFrame {
         header.add(UITheme.title("Add a bus to the fleet"), BorderLayout.WEST);
         add(header, BorderLayout.NORTH);
 
+        driverCombo.addItem("Unassigned");
+        for (CampusDataStore.DriverItem driver : CampusDataStore.drivers) {
+            boolean inUse = CampusDataStore.buses.stream().anyMatch(bus -> bus.driverName.equals(driver.fullName));
+            if (!inUse && "ACTIVE".equals(driver.status)) driverCombo.addItem(driver);
+        }
+        UITheme.styleCombo(driverCombo);
         routeCombo.addItem("Unassigned");
         for (CampusDataStore.RouteItem route : CampusDataStore.routes) routeCombo.addItem(route);
         UITheme.styleCombo(routeCombo);
@@ -45,7 +51,7 @@ public class AddBusForm extends JFrame {
         gc.anchor = GridBagConstraints.WEST;
         gc.fill = GridBagConstraints.HORIZONTAL;
         addRow(form, gc, 0, "Plate number", plateField);
-        addRow(form, gc, 1, "Driver name", driverField);
+        addRow(form, gc, 1, "Assigned driver", driverCombo);
         addRow(form, gc, 2, "Seat capacity", capacityField);
         addRow(form, gc, 3, "Assigned route (optional)", routeCombo);
         JPanel card = UITheme.card();
@@ -82,9 +88,9 @@ public class AddBusForm extends JFrame {
 
     private void addBus() {
         String plate = plateField.getText().trim().toUpperCase();
-        String driver = driverField.getText().trim();
-        if (plate.isEmpty() || driver.isEmpty()) {
-            UITheme.showError(this, "Enter the bus plate number and driver name.");
+        Object selectedDriver = driverCombo.getSelectedItem();
+        if (plate.isEmpty()) {
+            UITheme.showError(this, "Enter the bus plate number.");
             return;
         }
         if (CampusDataStore.findBus(plate) != null) {
@@ -101,21 +107,26 @@ public class AddBusForm extends JFrame {
         }
         Object selected = routeCombo.getSelectedItem();
         String route = selected instanceof CampusDataStore.RouteItem item ? item.summary() : "Unassigned";
-        CampusController.addBus(new CampusDataStore.BusItem(plate, driver, capacity, route));
+        String driverName = selectedDriver instanceof CampusDataStore.DriverItem driver ? driver.fullName : "Unassigned";
+        boolean saved = CampusController.addBus(new CampusDataStore.BusItem(plate, driverName, capacity, route));
+        if (!saved) {
+            UITheme.showError(this, "That driver is already assigned to another bus.");
+            return;
+        }
         UITheme.showMessage(this, "Bus " + plate + " has been added.", "Bus added");
         clearFields();
     }
 
     private void clearFields() {
         plateField.setText("");
-        driverField.setText("");
+        driverCombo.setSelectedIndex(driverCombo.getItemCount() == 0 ? -1 : 0);
         capacityField.setText("");
         routeCombo.setSelectedIndex(0);
         plateField.requestFocus();
     }
 
     private void clearForm() {
-        if (plateField.getText().isBlank() && driverField.getText().isBlank() && capacityField.getText().isBlank()
+        if (plateField.getText().isBlank() && capacityField.getText().isBlank()
                 && routeCombo.getSelectedIndex() == 0) return;
         if (UITheme.showConfirm(this, "Clear all entered bus details?")) clearFields();
     }

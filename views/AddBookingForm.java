@@ -20,11 +20,13 @@ import javax.swing.SwingUtilities;
 
 public class AddBookingForm extends JFrame {
     private final JTextField passengerField = UITheme.textField();
-    private final JComboBox<CampusDataStore.RouteItem> routeCombo = new JComboBox<>();
-    private final JComboBox<CampusDataStore.BusItem> busCombo = new JComboBox<>();
+    private final JComboBox<CampusDataStore.TripItem> tripCombo = new JComboBox<>();
+    private final JComboBox<CampusDataStore.TripItem> returnTripCombo = new JComboBox<>();
+    private final JLabel returnTripLabel = UITheme.label("Return departure");
     private final JTextField seatsField = UITheme.textField();
-    private final javax.swing.JCheckBox roundTripBox = UITheme.checkBox("Round trip (2x)");
+    private final javax.swing.JCheckBox roundTripBox = UITheme.checkBox("Round trip (choose a return trip)");
     private final JLabel farePreview = new JLabel("Estimated fare: 0 RWF");
+    private final JLabel tripInfo = new JLabel("Choose a scheduled departure to see availability.");
     private final javax.swing.JRadioButton[] roleButtons = {
             UITheme.radioButton("Student (20% discount)"),
             UITheme.radioButton("Lecturer (15% discount)"),
@@ -47,9 +49,15 @@ public class AddBookingForm extends JFrame {
         header.add(UITheme.title("Book a campus trip"), BorderLayout.WEST);
         add(header, BorderLayout.NORTH);
 
-        for (CampusDataStore.RouteItem route : CampusDataStore.routes) routeCombo.addItem(route);
-        UITheme.styleCombo(routeCombo);
-        UITheme.styleCombo(busCombo);
+        for (CampusDataStore.TripItem trip : CampusDataStore.trips) {
+            CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
+            if (("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status))
+                    && trip.departureTime.isAfter(java.time.LocalDateTime.now())
+                    && bus != null && "ACTIVE".equals(bus.status)) tripCombo.addItem(trip);
+        }
+        UITheme.styleCombo(tripCombo);
+        UITheme.styleCombo(returnTripCombo);
+        returnTripCombo.setEnabled(false);
         seatsField.setText("1");
         ButtonGroup roleGroup = new ButtonGroup();
         JPanel rolesPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 4));
@@ -69,18 +77,27 @@ public class AddBookingForm extends JFrame {
         gc.anchor = GridBagConstraints.WEST;
         gc.fill = GridBagConstraints.HORIZONTAL;
         addRow(form, gc, 0, "Passenger name", passengerField);
-        addRow(form, gc, 1, "Route", routeCombo);
-        addRow(form, gc, 2, "Bus", busCombo);
-        addRow(form, gc, 3, "Seats", seatsField);
-        gc.gridy = 4;
+        addRow(form, gc, 1, "Available departure", tripCombo);
+        addRow(form, gc, 2, "Trip details", tripInfo);
+        gc.gridy = 3;
+        gc.gridx = 0;
+        gc.weightx = 0.35;
+        form.add(returnTripLabel, gc);
+        gc.gridx = 1;
+        gc.weightx = 1;
+        form.add(returnTripCombo, gc);
+        returnTripLabel.setVisible(false);
+        returnTripCombo.setVisible(false);
+        addRow(form, gc, 4, "Seats", seatsField);
+        gc.gridy = 5;
         gc.gridx = 0;
         gc.gridwidth = 2;
         form.add(UITheme.label("Passenger role"), gc);
-        gc.gridy = 5;
-        form.add(rolesPanel, gc);
         gc.gridy = 6;
-        form.add(roundTripBox, gc);
+        form.add(rolesPanel, gc);
         gc.gridy = 7;
+        form.add(roundTripBox, gc);
+        gc.gridy = 8;
         form.add(farePreview, gc);
 
         JPanel card = UITheme.card();
@@ -103,15 +120,11 @@ public class AddBookingForm extends JFrame {
         actions.add(home);
         add(actions, BorderLayout.SOUTH);
 
-        routeCombo.addActionListener(event -> {
-            refreshCompatibleBuses();
-            updateFarePreview();
-        });
-        busCombo.addActionListener(event -> updateFarePreview());
+        tripCombo.addActionListener(event -> { updateReturnTrips(); updateFarePreview(); });
+        returnTripCombo.addActionListener(event -> updateFarePreview());
         seatsField.getDocument().addDocumentListener((SimpleDocumentListener) this::updateFarePreview);
-        roundTripBox.addActionListener(event -> updateFarePreview());
+        roundTripBox.addActionListener(event -> { updateReturnTrips(); updateFarePreview(); });
         for (var button : roleButtons) button.addActionListener(event -> updateFarePreview());
-        refreshCompatibleBuses();
         updateFarePreview();
         setLocationRelativeTo(null);
     }
@@ -125,25 +138,6 @@ public class AddBookingForm extends JFrame {
         gc.gridx = 1;
         gc.weightx = 1;
         panel.add(field, gc);
-    }
-
-    private void refreshCompatibleBuses() {
-        Object previous = busCombo.getSelectedItem();
-        CampusDataStore.RouteItem route = (CampusDataStore.RouteItem) routeCombo.getSelectedItem();
-        busCombo.removeAllItems();
-        for (CampusDataStore.BusItem bus : CampusDataStore.buses) {
-            if (route == null || "Unassigned".equals(bus.assignedRoute) || route.summary().equals(bus.assignedRoute)) {
-                busCombo.addItem(bus);
-            }
-        }
-        if (previous != null) {
-            for (int i = 0; i < busCombo.getItemCount(); i++) {
-                if (busCombo.getItemAt(i).plateNumber.equals(((CampusDataStore.BusItem) previous).plateNumber)) {
-                    busCombo.setSelectedIndex(i);
-                    break;
-                }
-            }
-        }
     }
 
     private String selectedRole() {
@@ -160,43 +154,74 @@ public class AddBookingForm extends JFrame {
     }
 
     private void updateFarePreview() {
-        CampusDataStore.RouteItem route = (CampusDataStore.RouteItem) routeCombo.getSelectedItem();
+        CampusDataStore.TripItem trip = (CampusDataStore.TripItem) tripCombo.getSelectedItem();
+        CampusDataStore.TripItem returnTrip = roundTripBox.isSelected()
+                ? (CampusDataStore.TripItem) returnTripCombo.getSelectedItem() : null;
         int seats = requestedSeats();
-        if (route == null || seats <= 0) {
+        if (trip == null || seats <= 0) {
+            tripInfo.setText("Choose a scheduled departure to see availability.");
             farePreview.setText("Estimated fare: —");
             return;
         }
-        double total = route.baseFare * seats * CampusDataStore.discountMultiplier(selectedRole())
-                * (roundTripBox.isSelected() ? 2 : 1);
+        int remaining = CampusDataStore.remainingSeats(trip);
+        CampusDataStore.RouteItem route = CampusDataStore.findRoute(trip.routeSummary);
+        String info = "Bus " + trip.busPlate + " · Driver " + trip.driverName + " · "
+                + trip.departureTime.format(java.time.format.DateTimeFormatter.ofPattern("EEE, dd MMM yyyy 'at' HH:mm"))
+                + " · " + remaining + " seat(s) remaining";
+        if (returnTrip != null) info += " | Return: " + returnTrip.departureTime.format(
+                java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm")) + " · "
+                + CampusDataStore.remainingSeats(returnTrip) + " seats left";
+        tripInfo.setText(info);
+        if (route == null || roundTripBox.isSelected() && returnTrip == null) {
+            farePreview.setText(roundTripBox.isSelected() ? "Choose a return departure" : "Estimated fare: —");
+            return;
+        }
+        double total = CampusDataStore.bookingFare(trip, returnTrip, seats, selectedRole());
         farePreview.setText(String.format("Estimated fare: %,.0f RWF", total));
     }
 
     private void addBooking() {
         String passenger = passengerField.getText().trim();
-        CampusDataStore.RouteItem route = (CampusDataStore.RouteItem) routeCombo.getSelectedItem();
-        CampusDataStore.BusItem bus = (CampusDataStore.BusItem) busCombo.getSelectedItem();
+        CampusDataStore.TripItem trip = (CampusDataStore.TripItem) tripCombo.getSelectedItem();
         int seats = requestedSeats();
         if (passenger.isEmpty()) {
             UITheme.showError(this, "Enter the passenger's name.");
             return;
         }
-        if (route == null || bus == null) {
-            UITheme.showError(this, "Add a route and a compatible bus before booking.");
+        if (trip == null) {
+            UITheme.showError(this, "Schedule a future trip with an active bus and driver before taking bookings.");
             return;
         }
         if (seats <= 0) {
             UITheme.showError(this, "Seat count must be a positive whole number.");
             return;
         }
-        int available = bus.capacity - CampusDataStore.seatsBooked(bus.plateNumber, route.summary());
+        int available = CampusDataStore.remainingSeats(trip);
         if (seats > available) {
-            UITheme.showError(this, "Only " + available + " seat(s) remain on " + bus.plateNumber + " for this route.");
+            UITheme.showError(this, "Only " + available + " seat(s) remain for this departure.");
             return;
         }
-        double fare = route.baseFare * seats * CampusDataStore.discountMultiplier(selectedRole())
-                * (roundTripBox.isSelected() ? 2 : 1);
-        CampusController.addBooking(new CampusDataStore.BookingItem(passenger, selectedRole(), route.summary(),
-                bus.plateNumber, seats, roundTripBox.isSelected(), fare));
+        CampusDataStore.TripItem returnTrip = roundTripBox.isSelected()
+                ? (CampusDataStore.TripItem) returnTripCombo.getSelectedItem() : null;
+        if (roundTripBox.isSelected() && returnTrip == null) {
+            UITheme.showError(this, "Choose a scheduled return departure. Add a reverse route and trip if none are listed.");
+            return;
+        }
+        if (returnTrip != null && seats > CampusDataStore.remainingSeats(returnTrip)) {
+            UITheme.showError(this, "The return departure does not have enough seats remaining.");
+            return;
+        }
+        CampusDataStore.RouteItem route = CampusDataStore.findRoute(trip.routeSummary);
+        if (route == null) { UITheme.showError(this, "The selected route is unavailable."); return; }
+        double fare = CampusDataStore.bookingFare(trip, returnTrip, seats, selectedRole());
+        CampusDataStore.BookingItem booking = new CampusDataStore.BookingItem(passenger, selectedRole(), trip.routeSummary,
+                trip.busPlate, seats, roundTripBox.isSelected(), fare);
+        booking.trip = trip;
+        booking.returnTrip = returnTrip;
+        if (!CampusController.addBooking(booking)) {
+            UITheme.showError(this, "The trip no longer has enough available seats or is no longer accepting bookings.");
+            return;
+        }
         UITheme.showMessage(this, "Booking saved. Total fare: " + String.format("%,.0f RWF", fare), "Booking confirmed");
         clearFields();
     }
@@ -205,15 +230,36 @@ public class AddBookingForm extends JFrame {
         passengerField.setText("");
         seatsField.setText("1");
         roundTripBox.setSelected(false);
+        updateReturnTrips();
         roleButtons[0].setSelected(true);
         passengerField.requestFocus();
         updateFarePreview();
     }
 
+    private void updateReturnTrips() {
+        boolean visible = roundTripBox.isSelected();
+        returnTripLabel.setVisible(visible);
+        returnTripCombo.setVisible(visible);
+        returnTripCombo.setEnabled(visible);
+        CampusDataStore.TripItem outbound = (CampusDataStore.TripItem) tripCombo.getSelectedItem();
+        Object previous = returnTripCombo.getSelectedItem();
+        returnTripCombo.removeAllItems();
+        if (visible && outbound != null) {
+            for (CampusDataStore.TripItem option : CampusDataStore.possibleReturnTrips(outbound)) returnTripCombo.addItem(option);
+            if (previous instanceof CampusDataStore.TripItem old) {
+                for (int i = 0; i < returnTripCombo.getItemCount(); i++) {
+                    if (returnTripCombo.getItemAt(i) == old) returnTripCombo.setSelectedIndex(i);
+                }
+            }
+        }
+        revalidate();
+        repaint();
+    }
+
     private void clearForm() {
         boolean defaultRole = roleButtons[0].isSelected();
         if (passengerField.getText().isBlank() && "1".equals(seatsField.getText()) && !roundTripBox.isSelected()
-                && defaultRole && routeCombo.getSelectedIndex() == 0 && busCombo.getSelectedIndex() == 0) return;
+                && defaultRole && tripCombo.getSelectedIndex() == 0) return;
         if (UITheme.showConfirm(this, "Clear all entered booking details?")) clearFields();
     }
 

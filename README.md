@@ -1,6 +1,6 @@
 # Campus Ride Fare & Trip Planner
 
-A Java Swing desktop application for managing campus transport routes, buses, passenger bookings, and basic revenue reports. The sample data and currency are set up for Kigali, Rwanda (RWF).
+A Java Swing desktop application for managing routes, drivers, buses, scheduled departures, seat availability, bookings, and revenue reports. The sample data and currency are set up for Kigali, Rwanda (RWF).
 
 ## What the project does
 
@@ -8,12 +8,24 @@ The app starts at a home screen. From there, a user can add or review routes and
 
 Typical workflow:
 
-1. Add routes with a start point, destination, and base fare.
-2. Add buses with a plate number, driver, seat capacity, and optional route assignment.
-3. Add bookings by choosing a route, a compatible bus, passenger role, and seat count.
-4. Review or edit the records in the list screens, then refresh reports to see updated totals.
+1. Add routes and register drivers.
+2. Add buses and assign each active driver to at most one bus.
+3. Schedule trips with a route, bus, driver, and exact departure time.
+4. Take bookings against a specific departure; the screen shows the assigned bus, driver, departure, and remaining seats.
 
-Routes and buses can be added in either order. A bus may be unassigned; booking only offers buses assigned to the chosen route or buses that are unassigned.
+Each route can have multiple buses. A bus has one current route assignment, and every scheduled trip records its route, bus, driver, departure time, and dispatch status.
+
+## Database relationships
+
+| Table | Stores | Relationship |
+| --- | --- | --- |
+| `routes` | Origin, destination, and base fare | One route can have many buses and trips. |
+| `drivers` | Name, unique license, phone, and active status | A driver can be assigned to at most one bus at a time. |
+| `buses` | Plate, capacity, fleet status, current route, and optional driver | A bus has many trips; its current driver is unique. |
+| `trips` | Route, bus, assigned driver, departure datetime, and status | This is the scheduled dispatch record. It has a seat capacity from its bus. |
+| `bookings` | Passenger, seats, fare, and outbound trip | Optional `return_trip_id` links a second departure for round trips. |
+
+`trip_seat_availability` calculates capacity, seats sold, and seats remaining for every trip. `route_fleet_summary` lists all buses assigned to each route.
 
 ## Screens and windows
 
@@ -23,11 +35,13 @@ Each screen is a Swing `JFrame` (a desktop window). The home screen opens one se
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Home** (`Welcome`)                     | Menu for all features and Quit.                                                                                                                                                             |
 | **Add Route** (`AddRouteForm`)           | Create a route with start, destination, and positive base fare. Optionally assign a bus, or use **Change existing assignment** and **Apply Assignment** to move a bus to an existing route. |
-| **Add Bus** (`AddBusForm`)               | Add a bus with unique plate number, driver, positive whole-number capacity, and optional route assignment.                                                                                  |
-| **Add Booking** (`AddBookingForm`)       | Create a one-way or round-trip booking. Choose passenger role and number of seats; the fare preview updates as choices change.                                                              |
-| **View Routes** (`ViewRoutesFrame`)      | Search/filter routes, edit route details or bus assignment, and delete a route. Deleting a route also unassigns its buses and removes its bookings after confirmation.                      |
-| **View Buses** (`ViewBusesFrame`)        | Search/filter buses, edit bus details or assignment, and delete a bus. Deleting a bus also removes its bookings after confirmation.                                                         |
-| **View Bookings** (`ViewBookingsFrame`)  | Search/filter, edit, or delete passenger bookings.                                                                                                                                          |
+| **Add Bus** (`AddBusForm`)               | Add a bus with a unique plate, one available driver, seat capacity, and optional route assignment.                                                                                           |
+| **Drivers** (`DriversFrame`)             | Register drivers, see their assigned bus, and activate or deactivate drivers. A driver cannot be deactivated while they have an upcoming trip.                                             |
+| **Trips & Dispatch** (`TripsFrame`)      | Schedule future departures, review sold and remaining seats, and advance status through Scheduled, Boarding, Departed, and Completed.                                                      |
+| **Add Booking** (`AddBookingForm`)       | Book seats on a specific scheduled departure. Shows the departure time, driver, bus, and remaining seats before confirmation.                                                               |
+| **View Routes** (`ViewRoutesFrame`)      | Search routes and see all buses assigned to each route. Routes with trip history are protected from deletion.                                                                              |
+| **View Buses** (`ViewBusesFrame`)        | Review driver, route, capacity, completed trip count, sold seats, and fleet status. Historical buses are kept by marking them inactive.                                                     |
+| **View Bookings** (`ViewBookingsFrame`)  | Search/filter bookings, including their departure, and edit or delete them.                                                                                                                 |
 | **Reports & Analytics** (`ReportsFrame`) | View revenue, seats sold, booking count, most popular route, discount savings, bus performance, and income grouped by route and passenger role. Use **Reset / Refresh** to recalculate.     |
 
 The list screens place a search field and category selector above a table, with actions below it. Forms use labeled fields and action buttons at the bottom. The shared `UITheme` class provides the colors, fonts, buttons, tables, and messages used across windows.
@@ -36,9 +50,10 @@ The list screens place a search field and category selector above a table, with 
 
 - Base fare is stored per route in RWF.
 - Student bookings receive 20% off, Lecturers 15% off, Staff 10% off, and Visitor / Standard bookings no discount.
-- A round trip doubles the fare. The calculation is `route base fare × seats × role multiplier × trip multiplier`.
-- Seat count must be a positive whole number. New bookings are rejected if they exceed the bus's remaining capacity for that route.
-- Editing a booking checks the selected bus assignment and remaining capacity. Bus capacity cannot be reduced below seats already booked.
+- Round-trip bookings select a separate scheduled departure on the reverse route. Add the reverse route and schedule a return departure first. Seats are reserved on both trips, and fare is the sum of the two route fares times seats and the role discount.
+- Seat count must be positive and cannot exceed the remaining capacity of the selected trip.
+- Seat availability is per departure. Seats booked on a different trip with the same bus do not reduce this trip's capacity.
+- A driver and bus cannot both be scheduled for two trips with the same departure time. A driver is assigned to one bus at a time.
 - Route names and bus plate numbers must be unique. Fare and capacity must be positive.
 
 ## How the code is organized
@@ -49,20 +64,22 @@ This Java project uses Maven and separates model, view, and controller code into
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `controllers/Gui.java`                                                  | Main launcher; displays the home window.                                                                    |
 | `views/Welcome.java`                                                    | Home menu and navigation to feature windows.                                                                |
-| `models/CampusDataStore.java`                                           | Route, bus, and booking models; shared data and calculations.                                               |
+| `models/CampusDataStore.java`                                           | Route, driver, bus, trip, and booking models; shared data and calculations.                                 |
 | `views/AddRouteForm.java`, `views/AddBusForm.java`, `views/AddBookingForm.java` | Data-entry windows and validation.                                                                    |
+| `views/DriversFrame.java`, `views/TripsFrame.java`                      | Driver registry and dispatch board.                                                                          |
 | `views/ViewRoutesFrame.java`, `views/ViewBusesFrame.java`, `views/ViewBookingsFrame.java` | Searchable tables and record editing/deletion.                                      |
 | `views/ReportsFrame.java`                                               | Displays summary metrics and breakdown tables.                                                             |
 | `views/UITheme.java`                                                    | Shared Swing component styling and dialog helpers.                                                          |
 
-The code is grouped into MVC folders: `models/` contains `CampusDataStore` and the database repository, `views/` contains the Swing windows, and `controllers/` contains `CampusController` and the app launcher. The controller handles create, edit, assign, and delete actions and saves through the `CampusRepository` interface implemented by `Database`. If MySQL is unavailable, the app uses demonstration data for that run and reports the connection issue in the terminal; restart after fixing the connection to enable database saves. When connected to empty tables, the app inserts the demonstration records.
+The code is grouped into MVC folders: `models/` contains the normalized records and database repository, `views/` contains the Swing windows, and `controllers/` contains the application actions and launcher. The controller handles create, edit, scheduling, assignment, and booking rules and saves through `CampusRepository`. If MySQL is unavailable, the app uses demonstration data for that run and reports the connection issue in the terminal; restart after fixing the connection to enable database saves. When connected to empty tables, the app inserts the demonstration records.
 
 ## MySQL setup (phpMyAdmin)
 
 1. Start MySQL and open phpMyAdmin.
-2. Open the **Import** tab, choose `schema.sql` from this project, and run it. It creates the `campus_ride` database and its `routes`, `buses`, and `bookings` tables. The app adds sample records the first time it connects to empty tables.
-3. Install Maven if it is not already installed. `pom.xml` declares and downloads MySQL Connector/J as a project dependency, so you no longer need to find and add the driver JAR by hand.
-4. Copy `.env.example` to `.env` and edit `.env` with your MySQL login:
+2. For a new installation, import `schema.sql` in phpMyAdmin. It creates the normalized `routes`, `drivers`, `buses`, `trips`, and `bookings` tables plus summary views. The app seeds demonstration rows on first connection to an empty database.
+3. For a database made with the earlier project version, back it up first, then import `migration_v2.sql` once in phpMyAdmin. It renames the old bus and booking tables to `*_legacy`, creates the normalized tables, and carries existing bookings and trip counts forward. Old round trips are retained as historical one-way records because they did not identify a return departure. Do not run the old-schema migration on a new database.
+4. Install Maven if it is not already installed. `pom.xml` declares and downloads MySQL Connector/J as a project dependency, so you do not need to add the driver JAR manually.
+5. Copy `.env.example` to `.env` and edit `.env` with your MySQL login:
 
 ```sh
 cp .env.example .env
@@ -93,5 +110,5 @@ The `*.class` files produced by compilation are ignored by Git. You can also sta
 - The app is a desktop Swing program; it does not provide a web or mobile interface.
 - MySQL must be running for data to persist across launches.
 - Reports are displayed in the app; there is no export feature.
-- The sample records are for demonstration and are not loaded from a live transport system.
-- Route assignment is represented by one route string on each bus. This is a simple model, not a schedule or live vehicle-tracking system.
+- The sample drivers and trips are demonstration records, not live fleet data.
+- Driver schedule conflicts are checked for matching departure times; trip duration and travel-time overlap are not currently modeled.

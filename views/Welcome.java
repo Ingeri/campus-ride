@@ -30,7 +30,7 @@ public class Welcome extends JFrame {
         JLabel title = UITheme.title("Campus Ride Fare & Trip Planner");
         title.setFont(title.getFont().deriveFont(36f));
         title.setHorizontalAlignment(SwingConstants.CENTER);
-        JLabel subtitle = new JLabel("Manage campus routes, buses, bookings, and transport performance",
+        JLabel subtitle = new JLabel("Manage routes, drivers, buses, departures, bookings, and transport performance",
                 SwingConstants.CENTER);
         subtitle.setFont(UITheme.BODY_FONT);
         subtitle.setForeground(UITheme.MUTED);
@@ -44,6 +44,8 @@ public class Welcome extends JFrame {
         addAction(actions, "Add Route", () -> openWindow(new AddRouteForm()));
         addAction(actions, "Add Bus", () -> openWindow(new AddBusForm()));
         addAction(actions, "Add Booking", () -> openWindow(new AddBookingForm()));
+        addAction(actions, "Drivers", () -> openWindow(new DriversFrame()));
+        addAction(actions, "Trips & Dispatch", () -> openWindow(new TripsFrame()));
         addAction(actions, "View Routes", () -> openWindow(new ViewRoutesFrame()));
         addAction(actions, "View Buses", () -> openWindow(new ViewBusesFrame()));
         addAction(actions, "View Bookings", () -> openWindow(new ViewBookingsFrame()));

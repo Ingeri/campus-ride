@@ -22,10 +22,111 @@ public final class CampusController {
         }
     }
 
-    public static synchronized void addBus(CampusDataStore.BusItem bus) {
+    public static synchronized boolean addBus(CampusDataStore.BusItem bus) {
         initialize();
+        if (CampusDataStore.findBus(bus.plateNumber) != null) return false;
+        if (!"Unassigned".equals(bus.driverName)) {
+            boolean duplicateDriver = CampusDataStore.buses.stream().anyMatch(existing -> existing.driverName.equals(bus.driverName));
+            if (duplicateDriver || CampusDataStore.drivers.stream().noneMatch(driver -> driver.fullName.equals(bus.driverName)
+                    && "ACTIVE".equals(driver.status))) return false;
+        }
         CampusDataStore.buses.add(bus);
         saveChanges();
+        return true;
+    }
+
+    public static synchronized boolean addDriver(CampusDataStore.DriverItem driver) {
+        initialize();
+        if (CampusDataStore.drivers.stream().anyMatch(existing -> existing.licenseNumber.equalsIgnoreCase(driver.licenseNumber)
+                || existing.fullName.equalsIgnoreCase(driver.fullName))) return false;
+        CampusDataStore.drivers.add(driver);
+        saveChanges();
+        return true;
+    }
+
+    public static synchronized boolean setDriverStatus(CampusDataStore.DriverItem driver, String status) {
+        initialize();
+        if ("INACTIVE".equals(status) && CampusDataStore.trips.stream().anyMatch(trip ->
+                trip.driverName.equals(driver.fullName) && trip.departureTime.isAfter(java.time.LocalDateTime.now())
+                        && ("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status)))) return false;
+        driver.status = status;
+        saveChanges();
+        return true;
+    }
+
+    public static synchronized boolean assignDriver(CampusDataStore.BusItem bus, CampusDataStore.DriverItem driver) {
+        initialize();
+        boolean alreadyAssigned = CampusDataStore.buses.stream()
+                .anyMatch(other -> other != bus && other.driverName.equals(driver.fullName));
+        if (alreadyAssigned || !"ACTIVE".equals(driver.status)) return false;
+        bus.driverName = driver.fullName;
+        saveChanges();
+        return true;
+    }
+
+    public static synchronized boolean addTrip(CampusDataStore.TripItem trip) {
+        initialize();
+        CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
+        if (bus == null || !"ACTIVE".equals(bus.status)) return false;
+        CampusDataStore.DriverItem driver = CampusDataStore.drivers.stream()
+                .filter(item -> item.fullName.equals(trip.driverName)).findFirst().orElse(null);
+        if (driver == null || !"ACTIVE".equals(driver.status)
+                || trip.departureTime.isBefore(java.time.LocalDateTime.now())) return false;
+        if ((!"Unassigned".equals(bus.assignedRoute) && !trip.routeSummary.equals(bus.assignedRoute))
+                || !trip.driverName.equals(bus.driverName)) return false;
+        boolean busConflict = CampusDataStore.trips.stream().anyMatch(existing ->
+                existing.busPlate.equals(trip.busPlate) && existing.departureTime.equals(trip.departureTime)
+                        && !"CANCELLED".equals(existing.status));
+        boolean driverConflict = CampusDataStore.trips.stream().anyMatch(existing ->
+                existing.driverName.equals(trip.driverName) && existing.departureTime.equals(trip.departureTime)
+                        && !"CANCELLED".equals(existing.status));
+        if (busConflict || driverConflict) return false;
+        if ("Unassigned".equals(bus.assignedRoute)) bus.assignedRoute = trip.routeSummary;
+        CampusDataStore.trips.add(trip);
+        saveChanges();
+        return true;
+    }
+
+    public static synchronized boolean updateTripStatus(CampusDataStore.TripItem trip, String status) {
+        initialize();
+        String expectedNext = switch (trip.status) {
+            case "SCHEDULED" -> "BOARDING";
+            case "BOARDING" -> "DEPARTED";
+            case "DEPARTED" -> "COMPLETED";
+            default -> "";
+        };
+        if (!"CANCELLED".equals(status) && !status.equals(expectedNext)) return false;
+        if (("DEPARTED".equals(status) || "COMPLETED".equals(status))
+                && trip.departureTime.isAfter(java.time.LocalDateTime.now())) return false;
+        if ("CANCELLED".equals(status) && CampusDataStore.seatsBooked(trip) > 0) return false;
+        trip.status = status;
+        if ("COMPLETED".equals(status)) {
+            CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
+            if (bus != null) bus.recordedTrips = CampusDataStore.completedTripCount(bus.plateNumber);
+        }
+        saveChanges();
+        return true;
+    }
+
+    public static synchronized boolean addBooking(CampusDataStore.BookingItem booking) {
+        initialize();
+        if (booking.trip == null || !("SCHEDULED".equals(booking.trip.status) || "BOARDING".equals(booking.trip.status))) return false;
+        CampusDataStore.BusItem bus = CampusDataStore.findBus(booking.trip.busPlate);
+        if (bus == null || !"ACTIVE".equals(bus.status)
+                || booking.trip.departureTime.isBefore(java.time.LocalDateTime.now())) return false;
+        if (booking.seats <= 0 || booking.seats > CampusDataStore.remainingSeats(booking.trip)) return false;
+        if (booking.roundTrip != (booking.returnTrip != null) || booking.returnTrip == booking.trip) return false;
+        if (booking.returnTrip != null) {
+            CampusDataStore.BusItem returnBus = CampusDataStore.findBus(booking.returnTrip.busPlate);
+            if (!CampusDataStore.possibleReturnTrips(booking.trip).contains(booking.returnTrip)
+                    || returnBus == null || !"ACTIVE".equals(returnBus.status)
+                    || booking.seats > CampusDataStore.remainingSeats(booking.returnTrip)) return false;
+        }
+        booking.totalFare = CampusDataStore.bookingFare(booking.trip, booking.returnTrip,
+                booking.seats, booking.passengerRole);
+        CampusDataStore.bookings.add(booking);
+        saveChanges();
+        return true;
     }
 
     public static synchronized void addRoute(CampusDataStore.RouteItem route, CampusDataStore.BusItem assignedBus) {
@@ -37,16 +138,7 @@ public final class CampusController {
 
     public static synchronized void assignBus(CampusDataStore.RouteItem route, CampusDataStore.BusItem assignedBus) {
         initialize();
-        for (CampusDataStore.BusItem bus : CampusDataStore.buses) {
-            if (route.summary().equals(bus.assignedRoute)) bus.assignedRoute = "Unassigned";
-        }
         if (assignedBus != null) assignedBus.assignedRoute = route.summary();
-        saveChanges();
-    }
-
-    public static synchronized void addBooking(CampusDataStore.BookingItem booking) {
-        initialize();
-        CampusDataStore.bookings.add(booking);
         saveChanges();
     }
 
@@ -58,65 +150,107 @@ public final class CampusController {
         route.to = to;
         route.baseFare = fare;
         for (CampusDataStore.BusItem bus : CampusDataStore.buses) {
-            if (oldSummary.equals(bus.assignedRoute)) bus.assignedRoute = "Unassigned";
+            if (oldSummary.equals(bus.assignedRoute)) bus.assignedRoute = route.summary();
         }
         if (assignedBus != null) assignedBus.assignedRoute = route.summary();
+        for (CampusDataStore.TripItem trip : CampusDataStore.trips) {
+            if (oldSummary.equals(trip.routeSummary)) trip.routeSummary = route.summary();
+        }
         for (CampusDataStore.BookingItem booking : CampusDataStore.bookings) {
-            if (oldSummary.equals(booking.routeSummary)) {
-                booking.routeSummary = route.summary();
-                booking.totalFare = fare * booking.seats * CampusDataStore.discountMultiplier(booking.passengerRole)
-                        * (booking.roundTrip ? 2 : 1);
+            if (booking.trip != null) {
+                booking.routeSummary = booking.trip.routeSummary;
+                booking.busPlate = booking.trip.busPlate;
+                booking.totalFare = CampusDataStore.bookingFare(booking.trip, booking.returnTrip,
+                        booking.seats, booking.passengerRole);
             }
         }
         saveChanges();
     }
 
-    public static synchronized void deleteRoute(CampusDataStore.RouteItem route) {
+    public static synchronized boolean deleteRoute(CampusDataStore.RouteItem route) {
         initialize();
         String summary = route.summary();
+        if (CampusDataStore.trips.stream().anyMatch(trip -> summary.equals(trip.routeSummary))) return false;
         CampusDataStore.routes.remove(route);
         CampusDataStore.buses.stream().filter(bus -> summary.equals(bus.assignedRoute))
                 .forEach(bus -> bus.assignedRoute = "Unassigned");
+        var tripsToDelete = CampusDataStore.trips.stream().filter(trip -> summary.equals(trip.routeSummary)).toList();
+        CampusDataStore.bookings.removeIf(booking -> tripsToDelete.contains(booking.trip));
+        CampusDataStore.trips.removeAll(tripsToDelete);
         CampusDataStore.bookings.removeIf(booking -> summary.equals(booking.routeSummary));
         saveChanges();
+        return true;
     }
 
-    public static synchronized void updateBus(CampusDataStore.BusItem bus, String plate, String driver,
-                                               int capacity, String assignedRoute) {
+    public static synchronized boolean updateBus(CampusDataStore.BusItem bus, String plate, String driver,
+                                                  int capacity, String assignedRoute, String status) {
         initialize();
+        boolean hasUpcomingTrips = CampusDataStore.trips.stream().anyMatch(trip -> trip.busPlate.equals(bus.plateNumber)
+                && trip.departureTime.isAfter(java.time.LocalDateTime.now())
+                && ("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status)));
+        if (hasUpcomingTrips && (!driver.equals(bus.driverName) || !assignedRoute.equals(bus.assignedRoute))) return false;
+        if (!"ACTIVE".equals(status) && CampusDataStore.trips.stream().anyMatch(trip ->
+                trip.busPlate.equals(bus.plateNumber) && trip.departureTime.isAfter(java.time.LocalDateTime.now())
+                        && ("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status)))) return false;
+        if (!"Unassigned".equals(driver)) {
+            boolean driverInUse = CampusDataStore.buses.stream().anyMatch(other -> other != bus && other.driverName.equals(driver));
+            boolean driverActive = driver.equals(bus.driverName) || CampusDataStore.drivers.stream()
+                    .anyMatch(item -> item.fullName.equals(driver) && "ACTIVE".equals(item.status));
+            if (driverInUse || !driverActive) return false;
+        }
         String oldPlate = bus.plateNumber;
         bus.plateNumber = plate;
         bus.driverName = driver;
         bus.capacity = capacity;
         bus.assignedRoute = assignedRoute;
+        bus.status = status;
         if (!oldPlate.equals(plate)) {
             for (CampusDataStore.BookingItem booking : CampusDataStore.bookings) {
                 if (oldPlate.equals(booking.busPlate)) booking.busPlate = plate;
             }
+            for (CampusDataStore.TripItem trip : CampusDataStore.trips) {
+                if (oldPlate.equals(trip.busPlate)) trip.busPlate = plate;
+            }
         }
         saveChanges();
+        return true;
     }
 
-    public static synchronized void deleteBus(CampusDataStore.BusItem bus) {
+    public static synchronized boolean deleteBus(CampusDataStore.BusItem bus) {
         initialize();
         String plate = bus.plateNumber;
+        if (CampusDataStore.trips.stream().anyMatch(trip -> plate.equals(trip.busPlate))) return false;
         CampusDataStore.buses.remove(bus);
         CampusDataStore.bookings.removeIf(booking -> plate.equals(booking.busPlate));
         saveChanges();
+        return true;
     }
 
-    public static synchronized void updateBooking(CampusDataStore.BookingItem booking, String name, String role,
-                                                   CampusDataStore.RouteItem route, CampusDataStore.BusItem bus,
-                                                   int seats, boolean roundTrip) {
+    public static synchronized boolean updateBooking(CampusDataStore.BookingItem booking, String name, String role,
+                                                      CampusDataStore.TripItem trip, CampusDataStore.TripItem returnTrip,
+                                                      int seats, boolean roundTrip) {
         initialize();
+        if (trip == null) return false;
+        int available = CampusDataStore.remainingSeats(trip);
+        if (booking.trip == trip || booking.returnTrip == trip) available += booking.seats;
+        if (seats <= 0 || seats > available
+                || !("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status))) return false;
+        int returnAvailable = returnTrip == null ? Integer.MAX_VALUE : CampusDataStore.remainingSeats(returnTrip);
+        if ((booking.returnTrip == returnTrip || booking.trip == returnTrip) && returnTrip != null) returnAvailable += booking.seats;
+        if (roundTrip != (returnTrip != null) || returnTrip == trip
+                || returnTrip != null && (seats > returnAvailable
+                || !CampusDataStore.possibleReturnTrips(trip).contains(returnTrip))) return false;
         booking.passengerName = name;
         booking.passengerRole = role;
-        booking.routeSummary = route.summary();
-        booking.busPlate = bus.plateNumber;
+        booking.trip = trip;
+        booking.returnTrip = returnTrip;
+        booking.routeSummary = trip.routeSummary;
+        booking.busPlate = trip.busPlate;
         booking.seats = seats;
         booking.roundTrip = roundTrip;
-        booking.totalFare = route.baseFare * seats * CampusDataStore.discountMultiplier(role) * (roundTrip ? 2 : 1);
+        booking.totalFare = CampusDataStore.bookingFare(trip, returnTrip, seats, role);
         saveChanges();
+        return true;
     }
 
     public static synchronized void deleteBooking(CampusDataStore.BookingItem booking) {

@@ -22,7 +22,7 @@ import javax.swing.table.TableRowSorter;
 
 public class ViewBusesFrame extends JFrame {
     private final DefaultTableModel model = new DefaultTableModel(
-            new Object[]{"Plate", "Driver", "Capacity", "Assigned Route", "Seats Sold"}, 0) {
+            new Object[]{"Plate", "Driver", "Capacity", "Assigned Route", "Trips completed", "Seats sold", "Fleet status"}, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
     private final JTable table = new JTable(model);
@@ -86,7 +86,8 @@ public class ViewBusesFrame extends JFrame {
         for (CampusDataStore.BusItem bus : CampusDataStore.buses) {
             int sold = CampusDataStore.bookings.stream().filter(booking -> booking.busPlate.equals(bus.plateNumber))
                     .mapToInt(booking -> booking.seats).sum();
-            model.addRow(new Object[]{bus.plateNumber, bus.driverName, bus.capacity, bus.assignedRoute, sold});
+            model.addRow(new Object[]{bus.plateNumber, bus.driverName, bus.capacity, bus.assignedRoute,
+                    CampusDataStore.completedTripCount(bus.plateNumber), sold, bus.status});
         }
         applyFilter();
     }
@@ -99,7 +100,7 @@ public class ViewBusesFrame extends JFrame {
         }
         int selected = category.getSelectedIndex();
         sorter.setRowFilter(RowFilter.regexFilter("(?i)" + Pattern.quote(text),
-                selected == 0 ? new int[]{0, 1, 2, 3, 4} : new int[]{selected == 1 ? 0 : selected == 2 ? 1 : 3}));
+                selected == 0 ? new int[]{0, 1, 2, 3, 4, 5, 6} : new int[]{selected == 1 ? 0 : selected == 2 ? 1 : 3}));
     }
 
     private CampusDataStore.BusItem selectedBus() {
@@ -114,15 +115,29 @@ public class ViewBusesFrame extends JFrame {
             return;
         }
         JTextField plate = UITheme.textField();
-        JTextField driver = UITheme.textField();
         JTextField capacity = UITheme.textField();
+        JComboBox<Object> driver = new JComboBox<>();
+        driver.addItem("Unassigned");
+        for (CampusDataStore.DriverItem item : CampusDataStore.drivers) {
+            boolean inUseByAnother = CampusDataStore.buses.stream()
+                    .anyMatch(other -> other != bus && other.driverName.equals(item.fullName));
+            if (!inUseByAnother && "ACTIVE".equals(item.status) || item.fullName.equals(bus.driverName)) driver.addItem(item);
+        }
+        UITheme.styleCombo(driver);
         plate.setText(bus.plateNumber);
-        driver.setText(bus.driverName);
+        for (int i = 0; i < driver.getItemCount(); i++) {
+            Object item = driver.getItemAt(i);
+            if (item instanceof CampusDataStore.DriverItem driverItem && driverItem.fullName.equals(bus.driverName)) driver.setSelectedIndex(i);
+            if ("Unassigned".equals(bus.driverName) && "Unassigned".equals(item)) driver.setSelectedIndex(i);
+        }
         capacity.setText(String.valueOf(bus.capacity));
         JComboBox<Object> route = new JComboBox<>();
         route.addItem("Unassigned");
         for (CampusDataStore.RouteItem item : CampusDataStore.routes) route.addItem(item);
         UITheme.styleCombo(route);
+        JComboBox<String> status = new JComboBox<>(new String[]{"ACTIVE", "MAINTENANCE", "INACTIVE"});
+        status.setSelectedItem(bus.status);
+        UITheme.styleCombo(status);
         if (!"Unassigned".equals(bus.assignedRoute)) {
             for (CampusDataStore.RouteItem item : CampusDataStore.routes) {
                 if (item.summary().equals(bus.assignedRoute)) route.setSelectedItem(item);
@@ -135,23 +150,25 @@ public class ViewBusesFrame extends JFrame {
         int row = 0;
         if (!routeOnly) {
             addDialogRow(form, gc, row++, "Plate number", plate);
-            addDialogRow(form, gc, row++, "Driver", driver);
+            addDialogRow(form, gc, row++, "Assigned driver", driver);
             addDialogRow(form, gc, row++, "Capacity", capacity);
         }
         addDialogRow(form, gc, row, "Assigned route", route);
+        if (!routeOnly) addDialogRow(form, gc, row + 1, "Fleet status", status);
         int choice = javax.swing.JOptionPane.showConfirmDialog(this, form,
                 routeOnly ? "Assign / change route" : "Edit bus",
                 javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.PLAIN_MESSAGE);
         if (choice != javax.swing.JOptionPane.OK_OPTION) return;
         int newCapacity = bus.capacity;
         String newPlate = bus.plateNumber;
-        String newDriver = bus.driverName;
+        Object selectedDriver = driver.getSelectedItem();
+        String newDriver = selectedDriver instanceof CampusDataStore.DriverItem driverItem
+                ? driverItem.fullName : "Unassigned";
         if (!routeOnly) {
             newPlate = plate.getText().trim().toUpperCase();
-            newDriver = driver.getText().trim();
             try {
                 newCapacity = Integer.parseInt(capacity.getText().trim());
-                if (newPlate.isEmpty() || newDriver.isEmpty() || newCapacity <= 0) throw new NumberFormatException();
+                if (newPlate.isEmpty() || newCapacity <= 0) throw new NumberFormatException();
             } catch (NumberFormatException exception) {
                 UITheme.showError(this, "Enter a plate, driver, and positive whole-number capacity.");
                 return;
@@ -161,11 +178,8 @@ public class ViewBusesFrame extends JFrame {
                 UITheme.showError(this, "A bus with that plate number already exists.");
                 return;
             }
-            int maxSoldOnRoute = 0;
-            for (CampusDataStore.RouteItem item : CampusDataStore.routes) {
-                maxSoldOnRoute = Math.max(maxSoldOnRoute,
-                        CampusDataStore.seatsBooked(bus.plateNumber, item.summary()));
-            }
+            int maxSoldOnRoute = CampusDataStore.trips.stream().filter(trip -> trip.busPlate.equals(bus.plateNumber))
+                    .mapToInt(CampusDataStore::seatsBooked).max().orElse(0);
             if (newCapacity < maxSoldOnRoute) {
                 UITheme.showError(this, "Capacity cannot be lower than the " + maxSoldOnRoute
                         + " seats already booked on a route.");
@@ -174,7 +188,11 @@ public class ViewBusesFrame extends JFrame {
         }
         Object selectedRoute = route.getSelectedItem();
         String newRoute = selectedRoute instanceof CampusDataStore.RouteItem item ? item.summary() : "Unassigned";
-        CampusController.updateBus(bus, newPlate, newDriver, newCapacity, newRoute);
+        String newStatus = routeOnly ? bus.status : (String) status.getSelectedItem();
+        if (!CampusController.updateBus(bus, newPlate, newDriver, newCapacity, newRoute, newStatus)) {
+            UITheme.showError(this, "Driver is already assigned, or an upcoming trip prevents this change.");
+            return;
+        }
         refreshTable();
     }
 
@@ -188,7 +206,10 @@ public class ViewBusesFrame extends JFrame {
                 .filter(booking -> booking.busPlate.equals(bus.plateNumber)).count();
         if (!UITheme.showConfirm(this, "Delete bus " + bus.plateNumber + "?" +
                 (relatedBookings == 0 ? "" : " Its " + relatedBookings + " related booking(s) will also be removed."))) return;
-        CampusController.deleteBus(bus);
+        if (!CampusController.deleteBus(bus)) {
+            UITheme.showError(this, "This bus has trip history. Change its status to INACTIVE instead so historical records are preserved.");
+            return;
+        }
         refreshTable();
     }
 

@@ -23,13 +23,13 @@ import javax.swing.table.TableRowSorter;
 
 public class ViewRoutesFrame extends JFrame {
     private final DefaultTableModel model = new DefaultTableModel(
-            new Object[]{"From", "To", "Base Fare (RWF)", "Assigned Bus"}, 0) {
+            new Object[]{"From", "To", "Base Fare (RWF)", "Buses assigned to route"}, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
     private final JTable table = new JTable(model);
     private final TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(model);
     private final JTextField search = UITheme.textField();
-    private final JComboBox<String> category = new JComboBox<>(new String[]{"All fields", "From", "To", "Fare", "Bus"});
+    private final JComboBox<String> category = new JComboBox<>(new String[]{"All fields", "From", "To", "Fare", "Buses"});
 
     public ViewRoutesFrame() {
         setTitle("View Routes");
@@ -82,10 +82,8 @@ public class ViewRoutesFrame extends JFrame {
     private void refreshTable() {
         model.setRowCount(0);
         for (CampusDataStore.RouteItem route : CampusDataStore.routes) {
-            String bus = CampusDataStore.buses.stream()
-                    .filter(item -> route.summary().equals(item.assignedRoute))
-                    .map(item -> item.plateNumber).findFirst().orElse("Unassigned");
-            model.addRow(new Object[]{route.from, route.to, Math.round(route.baseFare), bus});
+            model.addRow(new Object[]{route.from, route.to, Math.round(route.baseFare),
+                    CampusDataStore.busesOnRoute(route.summary())});
         }
         applyFilter();
     }
@@ -174,7 +172,10 @@ public class ViewRoutesFrame extends JFrame {
                 .filter(booking -> booking.routeSummary.equals(route.summary())).count();
         if (!UITheme.showConfirm(this, "Delete " + route.summary() + "?" +
                 (relatedBookings == 0 ? "" : " Its " + relatedBookings + " related booking(s) will also be removed."))) return;
-        CampusController.deleteRoute(route);
+        if (!CampusController.deleteRoute(route)) {
+            UITheme.showError(this, "This route has scheduled or completed trip history. Keep the route so those records remain available.");
+            return;
+        }
         refreshTable();
     }
 
