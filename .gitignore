@@ -12,3 +12,8 @@ target/
 .vscode/
 .idea/
 *.iml
+
+# Local database credentials
+.env
+.env.*
+!.env.example

@@ -19,9 +19,9 @@ public final class Database implements CampusRepository {
         } catch (ClassNotFoundException e) {
             throw new SQLException("MySQL Connector/J is missing from the runtime classpath", e);
         }
-        String url = System.getenv().getOrDefault("CAMPUS_DB_URL", "jdbc:mysql://localhost:3306/campus_ride?useSSL=false&serverTimezone=UTC");
-        String user = System.getenv().getOrDefault("CAMPUS_DB_USER", "root");
-        String password = System.getenv().getOrDefault("CAMPUS_DB_PASSWORD", "Ingeri@49276");
+        String url = EnvironmentConfig.get("CAMPUS_DB_URL", "jdbc:mysql://localhost:3306/campus_ride?useSSL=false&serverTimezone=UTC");
+        String user = EnvironmentConfig.get("CAMPUS_DB_USER", "root");
+        String password = EnvironmentConfig.get("CAMPUS_DB_PASSWORD", "");
         return DriverManager.getConnection(url, user, password);
     }
 

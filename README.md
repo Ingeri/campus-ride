@@ -62,15 +62,13 @@ The code is grouped into MVC folders: `models/` contains `CampusDataStore` and t
 1. Start MySQL and open phpMyAdmin.
 2. Open the **Import** tab, choose `schema.sql` from this project, and run it. It creates the `campus_ride` database and its `routes`, `buses`, and `bookings` tables. The app adds sample records the first time it connects to empty tables.
 3. Install Maven if it is not already installed. `pom.xml` declares and downloads MySQL Connector/J as a project dependency, so you no longer need to find and add the driver JAR by hand.
-4. Set connection environment variables for your MySQL login:
+4. Copy `.env.example` to `.env` and edit `.env` with your MySQL login:
 
 ```sh
-export CAMPUS_DB_URL='jdbc:mysql://localhost:3306/campus_ride?useSSL=false&serverTimezone=UTC'
-export CAMPUS_DB_USER='root'
-export CAMPUS_DB_PASSWORD='your_mysql_password'
+cp .env.example .env
 ```
 
-The defaults are user `root` with an empty password. Change these values to match your local MySQL account. Keep the password in the environment variable rather than in Java source. `models/Database.java` is the database repository; `controllers/CampusController.java` handles app operations; Swing windows are in `views/`; and `models/CampusDataStore.java` contains model data.
+`.env` is ignored by Git, while `.env.example` is safe to commit because it only contains placeholders. Set `CAMPUS_DB_USER` and `CAMPUS_DB_PASSWORD` in `.env` to your local MySQL account. Environment variables set in your terminal take priority over values in `.env`. `models/Database.java` is the database repository; `controllers/CampusController.java` handles app operations; Swing windows are in `views/`; and `models/CampusDataStore.java` contains model data.
 
 From the project directory, launch the app with:
 
