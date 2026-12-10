@@ -38,13 +38,13 @@ public final class UITheme {
     public static final Color DANGER = new Color(0xDC2626);
     public static final Color TEXT = new Color(0x0F172A);
     public static final Color MUTED = new Color(0x64748B);
-    public static final Font BODY_FONT = new Font("SansSerif", Font.PLAIN, 17);
-    public static final Font LABEL_FONT = new Font("SansSerif", Font.BOLD, 17);
-    public static final Font BUTTON_FONT = new Font("SansSerif", Font.BOLD, 20);
+    public static final Font BODY_FONT = new Font("SansSerif", Font.PLAIN, 24);
+    public static final Font LABEL_FONT = new Font("SansSerif", Font.BOLD, 24);
+    public static final Font BUTTON_FONT = new Font("SansSerif", Font.BOLD, 28);
 
     static {
-        UIManager.put("OptionPane.messageFont", new Font("Dialog", Font.PLAIN, 19));
-        UIManager.put("OptionPane.buttonFont", new Font("Dialog", Font.BOLD, 18));
+        UIManager.put("OptionPane.messageFont", new Font("Dialog", Font.PLAIN, 28));
+        UIManager.put("OptionPane.buttonFont", new Font("Dialog", Font.BOLD, 28));
         UIManager.put("OptionPane.background", BACKGROUND);
         UIManager.put("Panel.background", BACKGROUND);
     }
@@ -70,7 +70,7 @@ public final class UITheme {
 
     public static JLabel title(String text) {
         JLabel label = new JLabel(text);
-        label.setFont(new Font("SansSerif", Font.BOLD, 32));
+        label.setFont(new Font("SansSerif", Font.BOLD, 40));
         label.setForeground(PRIMARY);
         return label;
     }
@@ -160,7 +160,7 @@ public final class UITheme {
         table.setSelectionForeground(TEXT);
         table.setIntercellSpacing(new Dimension(0, 1));
         JTableHeader header = table.getTableHeader();
-        header.setFont(new Font("SansSerif", Font.BOLD, 16));
+        header.setFont(new Font("SansSerif", Font.BOLD, 24));
         header.setBackground(PRIMARY);
         header.setForeground(Color.WHITE);
         header.setPreferredSize(new Dimension(header.getPreferredSize().width, 44));
@@ -199,7 +199,7 @@ public final class UITheme {
                 .replace("\n", "<br>");
         JLabel content = new JLabel("<html><div style='width:420px; padding:12px 8px;'>" +
                 safe + "</div></html>");
-        content.setFont(new Font("Dialog", Font.PLAIN, 19));
+        content.setFont(new Font("Dialog", Font.PLAIN, 28));
         content.setForeground(TEXT);
         return content;
     }
