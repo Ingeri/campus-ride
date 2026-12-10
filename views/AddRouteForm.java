@@ -26,8 +26,8 @@ public class AddRouteForm extends JFrame {
     public AddRouteForm() {
         setTitle("Add Route");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(680, 580));
-        setSize(850, 680);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(18, 18));
 

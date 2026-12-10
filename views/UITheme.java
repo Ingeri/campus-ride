@@ -30,21 +30,22 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
 
 public final class UITheme {
-    public static final Color PRIMARY = new Color(0x1E293B);
-    public static final Color ACCENT = new Color(0x2563EB);
-    public static final Color BACKGROUND = new Color(0xF8FAFC);
-    public static final Color CARD = Color.WHITE;
-    public static final Color SUCCESS = new Color(0x16A34A);
-    public static final Color DANGER = new Color(0xDC2626);
-    public static final Color TEXT = new Color(0x0F172A);
-    public static final Color MUTED = new Color(0x64748B);
-    public static final Font BODY_FONT = new Font("SansSerif", Font.PLAIN, 24);
-    public static final Font LABEL_FONT = new Font("SansSerif", Font.BOLD, 24);
-    public static final Font BUTTON_FONT = new Font("SansSerif", Font.BOLD, 28);
+    // Palette balance: 30% Polar Night, 60% Frost White, 10% Aurora.
+    public static final Color PRIMARY = new Color(0x0B1426); // Polar Night
+    public static final Color ACCENT = new Color(0x3DF5A6); // Aurora
+    public static final Color BACKGROUND = new Color(0xEEF2F6); // Frost White
+    public static final Color CARD = BACKGROUND;
+    public static final Color SUCCESS = ACCENT;
+    public static final Color DANGER = PRIMARY;
+    public static final Color TEXT = PRIMARY;
+    public static final Color MUTED = PRIMARY;
+    public static final Font BODY_FONT = new Font("SansSerif", Font.PLAIN, 28);
+    public static final Font LABEL_FONT = new Font("SansSerif", Font.BOLD, 28);
+    public static final Font BUTTON_FONT = new Font("SansSerif", Font.BOLD, 32);
 
     static {
         UIManager.put("OptionPane.messageFont", new Font("Dialog", Font.PLAIN, 28));
-        UIManager.put("OptionPane.buttonFont", new Font("Dialog", Font.BOLD, 28));
+        UIManager.put("OptionPane.buttonFont", new Font("Dialog", Font.BOLD, 32));
         UIManager.put("OptionPane.background", BACKGROUND);
         UIManager.put("Panel.background", BACKGROUND);
     }
@@ -86,10 +87,10 @@ public final class UITheme {
         JTextField field = new JTextField();
         field.setFont(BODY_FONT);
         field.setForeground(TEXT);
-        field.setBackground(Color.WHITE);
-        field.setPreferredSize(new Dimension(240, 46));
+        field.setBackground(BACKGROUND);
+        field.setPreferredSize(new Dimension(280, 58));
         field.setBorder(new CompoundBorder(
-                BorderFactory.createLineBorder(new Color(0xCBD5E1), 1, true),
+                BorderFactory.createLineBorder(PRIMARY, 1, true),
                 new EmptyBorder(8, 12, 8, 12)));
         return field;
     }
@@ -102,10 +103,10 @@ public final class UITheme {
 
     public static void styleCombo(JComboBox<?> combo) {
         combo.setFont(BODY_FONT);
-        combo.setBackground(Color.WHITE);
+        combo.setBackground(BACKGROUND);
         combo.setForeground(TEXT);
-        combo.setPreferredSize(new Dimension(240, 46));
-        combo.setBorder(BorderFactory.createLineBorder(new Color(0xCBD5E1), 1, true));
+        combo.setPreferredSize(new Dimension(280, 58));
+        combo.setBorder(BorderFactory.createLineBorder(PRIMARY, 1, true));
     }
 
     public static JRadioButton radioButton(String text) {
@@ -139,9 +140,9 @@ public final class UITheme {
     public static JButton button(String text, Color color) {
         RoundedButton button = new RoundedButton(text, color);
         button.setFont(BUTTON_FONT);
-        button.setForeground(Color.WHITE);
-        button.setPreferredSize(new Dimension(170, 48));
-        button.setMinimumSize(new Dimension(130, 46));
+        button.setForeground(color.equals(ACCENT) ? PRIMARY : BACKGROUND);
+        button.setPreferredSize(new Dimension(220, 64));
+        button.setMinimumSize(new Dimension(180, 60));
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         button.setFocusPainted(false);
         button.setBorderPainted(false);
@@ -152,24 +153,24 @@ public final class UITheme {
 
     public static void styleTable(JTable table) {
         table.setFont(BODY_FONT);
-        table.setRowHeight(38);
+        table.setRowHeight(48);
         table.setFillsViewportHeight(true);
         table.setShowVerticalLines(false);
-        table.setGridColor(new Color(0xE2E8F0));
-        table.setSelectionBackground(new Color(0xDBEAFE));
+        table.setGridColor(PRIMARY);
+        table.setSelectionBackground(ACCENT);
         table.setSelectionForeground(TEXT);
         table.setIntercellSpacing(new Dimension(0, 1));
         JTableHeader header = table.getTableHeader();
-        header.setFont(new Font("SansSerif", Font.BOLD, 24));
+        header.setFont(new Font("SansSerif", Font.BOLD, 28));
         header.setBackground(PRIMARY);
-        header.setForeground(Color.WHITE);
-        header.setPreferredSize(new Dimension(header.getPreferredSize().width, 44));
+        header.setForeground(BACKGROUND);
+        header.setPreferredSize(new Dimension(header.getPreferredSize().width, 54));
         DefaultTableCellRenderer renderer = new DefaultTableCellRenderer() {
             @Override
             public Component getTableCellRendererComponent(JTable source, Object value, boolean selected,
                                                            boolean focused, int row, int column) {
                 Component component = super.getTableCellRendererComponent(source, value, selected, focused, row, column);
-                if (!selected) component.setBackground(row % 2 == 0 ? Color.WHITE : BACKGROUND);
+                if (!selected) component.setBackground(BACKGROUND);
                 setBorder(new EmptyBorder(4, 10, 4, 10));
                 return component;
             }

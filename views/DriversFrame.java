@@ -18,8 +18,8 @@ public class DriversFrame extends JFrame {
     public DriversFrame() {
         setTitle("Drivers");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(760, 500));
-        setSize(980, 620);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(16, 16));
         JPanel header = new JPanel(new BorderLayout());

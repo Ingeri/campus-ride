@@ -38,8 +38,8 @@ public class AddBookingForm extends JFrame {
     public AddBookingForm() {
         setTitle("Add Booking");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(760, 680));
-        setSize(980, 820);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(18, 18));
 
@@ -67,7 +67,7 @@ public class AddBookingForm extends JFrame {
             rolesPanel.add(roleButtons[i]);
         }
         roleButtons[0].setSelected(true);
-        farePreview.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 22));
+        farePreview.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 28));
         farePreview.setForeground(UITheme.SUCCESS);
 
         JPanel form = new JPanel(new GridBagLayout());

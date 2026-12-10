@@ -33,8 +33,8 @@ public class ViewBusesFrame extends JFrame {
     public ViewBusesFrame() {
         setTitle("View Buses");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(780, 560));
-        setSize(1150, 740);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(18, 18));
         JPanel header = new JPanel(new BorderLayout());

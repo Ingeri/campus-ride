@@ -22,8 +22,8 @@ public class TripsFrame extends JFrame {
     public TripsFrame() {
         setTitle("Trip dispatch board");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(950, 560));
-        setSize(1280, 740);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(16, 16));
         JPanel header = new JPanel(new BorderLayout());

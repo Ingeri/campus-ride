@@ -34,8 +34,8 @@ public class ViewRoutesFrame extends JFrame {
     public ViewRoutesFrame() {
         setTitle("View Routes");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(760, 550));
-        setSize(1100, 720);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(18, 18));
         JPanel header = new JPanel(new BorderLayout());

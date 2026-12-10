@@ -35,8 +35,8 @@ public class ViewBookingsFrame extends JFrame {
     public ViewBookingsFrame() {
         setTitle("View Bookings");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(820, 560));
-        setSize(1200, 760);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(18, 18));
         JPanel header = new JPanel(new BorderLayout());

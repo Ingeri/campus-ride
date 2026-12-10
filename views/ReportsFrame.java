@@ -28,8 +28,8 @@ public class ReportsFrame extends JFrame {
     public ReportsFrame() {
         setTitle("Reports & Analytics");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(900, 650));
-        setSize(1280, 850);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(18, 18));
 
@@ -140,10 +140,10 @@ public class ReportsFrame extends JFrame {
         JPanel card = UITheme.card();
         card.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
         JLabel heading = new JLabel(title);
-        heading.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 15));
+        heading.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 28));
         heading.setForeground(UITheme.MUTED);
         JLabel metric = new JLabel("<html><div style='width:170px'>" + value + "</div></html>");
-        metric.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 21));
+        metric.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 32));
         metric.setForeground(UITheme.PRIMARY);
         JPanel labels = new JPanel(new BorderLayout(4, 8));
         labels.setOpaque(false);
