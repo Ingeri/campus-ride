@@ -63,7 +63,8 @@ public class ViewRoutesFrame extends JFrame {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 12));
         actions.setOpaque(false);
-        var edit = UITheme.button("Update / Edit");
+        var edit = UITheme.button("Edit Route");
+        edit.setToolTipText("Update route details");
         var delete = UITheme.dangerButton("Delete");
         var home = UITheme.secondaryButton("Home");
         edit.addActionListener(event -> editRoute());

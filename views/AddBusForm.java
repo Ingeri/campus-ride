@@ -58,6 +58,7 @@ public class AddBusForm extends JFrame {
         card.add(form, BorderLayout.CENTER);
         JScrollPane scroll = new JScrollPane(card);
         scroll.setBorder(null);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.getViewport().setBackground(UITheme.BACKGROUND);
         add(scroll, BorderLayout.CENTER);
 

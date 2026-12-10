@@ -62,8 +62,10 @@ public class ViewBusesFrame extends JFrame {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 12));
         actions.setOpaque(false);
-        var edit = UITheme.button("Update / Edit");
-        var assign = UITheme.button("Assign / Change Route");
+        var edit = UITheme.button("Edit Bus");
+        var assign = UITheme.button("Assign Route");
+        edit.setToolTipText("Update bus details");
+        assign.setToolTipText("Assign or change route");
         var delete = UITheme.dangerButton("Delete");
         var home = UITheme.secondaryButton("Home");
         edit.addActionListener(event -> editBus(false));

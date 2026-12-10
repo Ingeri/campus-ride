@@ -40,7 +40,8 @@ public class DriversFrame extends JFrame {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 12));
         actions.setOpaque(false);
         var add = UITheme.button("Add Driver");
-        var toggle = UITheme.secondaryButton("Activate / Deactivate");
+        var toggle = UITheme.secondaryButton("Toggle Status");
+        toggle.setToolTipText("Activate or deactivate driver");
         var home = UITheme.secondaryButton("Home");
         add.addActionListener(event -> addDriver());
         toggle.addActionListener(event -> toggleStatus());

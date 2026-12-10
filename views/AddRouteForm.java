@@ -61,13 +61,15 @@ public class AddRouteForm extends JFrame {
         card.add(form, BorderLayout.CENTER);
         JScrollPane scroll = new JScrollPane(card);
         scroll.setBorder(null);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.getViewport().setBackground(UITheme.BACKGROUND);
         add(scroll, BorderLayout.CENTER);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 14, 14));
         actions.setOpaque(false);
         var save = UITheme.button("Add Route");
-        var assign = UITheme.button("Apply Assignment");
+        var assign = UITheme.button("Assign Route");
+        assign.setToolTipText("Apply route assignment");
         var clear = UITheme.secondaryButton("Clear");
         var home = UITheme.secondaryButton("Home");
         save.addActionListener(event -> addRoute());

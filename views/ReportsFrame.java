@@ -60,7 +60,8 @@ public class ReportsFrame extends JFrame {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 14, 14));
         actions.setOpaque(false);
-        var refresh = UITheme.button("Reset / Refresh");
+        var refresh = UITheme.button("Refresh");
+        refresh.setToolTipText("Reset and refresh report");
         var home = UITheme.secondaryButton("Home");
         refresh.addActionListener(event -> refreshReport());
         home.addActionListener(event -> {

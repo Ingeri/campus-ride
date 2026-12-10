@@ -42,8 +42,10 @@ public class TripsFrame extends JFrame {
         add(body, BorderLayout.CENTER);
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 12));
         actions.setOpaque(false);
-        var schedule = UITheme.button("Schedule Trip");
-        var advance = UITheme.secondaryButton("Advance Status");
+        var schedule = UITheme.button("Schedule");
+        var advance = UITheme.secondaryButton("Advance");
+        schedule.setToolTipText("Schedule trip");
+        advance.setToolTipText("Advance trip status");
         var cancel = UITheme.dangerButton("Cancel Trip");
         var home = UITheme.secondaryButton("Home");
         schedule.addActionListener(event -> scheduleTrip());

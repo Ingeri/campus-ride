@@ -77,7 +77,7 @@ public final class UITheme {
     }
 
     public static JLabel label(String text) {
-        JLabel label = new JLabel(text);
+        JLabel label = new JLabel("<html><div style='width:280px'>" + escapeHtml(text) + "</div></html>");
         label.setFont(LABEL_FONT);
         label.setForeground(TEXT);
         return label;
@@ -88,7 +88,7 @@ public final class UITheme {
         field.setFont(BODY_FONT);
         field.setForeground(TEXT);
         field.setBackground(BACKGROUND);
-        field.setPreferredSize(new Dimension(280, 58));
+        field.setPreferredSize(new Dimension(220, 54));
         field.setBorder(new CompoundBorder(
                 BorderFactory.createLineBorder(PRIMARY, 1, true),
                 new EmptyBorder(8, 12, 8, 12)));
@@ -105,7 +105,7 @@ public final class UITheme {
         combo.setFont(BODY_FONT);
         combo.setBackground(BACKGROUND);
         combo.setForeground(TEXT);
-        combo.setPreferredSize(new Dimension(280, 58));
+        combo.setPreferredSize(new Dimension(220, 54));
         combo.setBorder(BorderFactory.createLineBorder(PRIMARY, 1, true));
     }
 
@@ -119,7 +119,7 @@ public final class UITheme {
 
     public static JCheckBox checkBox(String text) {
         JCheckBox box = new JCheckBox(text);
-        box.setFont(BODY_FONT);
+        box.setFont(BUTTON_FONT);
         box.setForeground(TEXT);
         box.setOpaque(false);
         return box;
@@ -141,8 +141,8 @@ public final class UITheme {
         RoundedButton button = new RoundedButton(text, color);
         button.setFont(BUTTON_FONT);
         button.setForeground(color.equals(ACCENT) ? PRIMARY : BACKGROUND);
-        button.setPreferredSize(new Dimension(220, 64));
-        button.setMinimumSize(new Dimension(180, 60));
+        button.setPreferredSize(new Dimension(200, 64));
+        button.setMinimumSize(new Dimension(150, 60));
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         button.setFocusPainted(false);
         button.setBorderPainted(false);
@@ -203,6 +203,10 @@ public final class UITheme {
         content.setFont(new Font("Dialog", Font.PLAIN, 28));
         content.setForeground(TEXT);
         return content;
+    }
+
+    private static String escapeHtml(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     private static final class RoundedButton extends JButton {

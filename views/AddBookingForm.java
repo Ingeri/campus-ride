@@ -5,7 +5,7 @@ import controllers.CampusController;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
+import java.awt.GridLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -24,7 +24,7 @@ public class AddBookingForm extends JFrame {
     private final JComboBox<CampusDataStore.TripItem> returnTripCombo = new JComboBox<>();
     private final JLabel returnTripLabel = UITheme.label("Return departure");
     private final JTextField seatsField = UITheme.textField();
-    private final javax.swing.JCheckBox roundTripBox = UITheme.checkBox("Round trip (choose a return trip)");
+    private final javax.swing.JCheckBox roundTripBox = UITheme.checkBox("Round trip");
     private final JLabel farePreview = new JLabel("Estimated fare: 0 RWF");
     private final JLabel tripInfo = new JLabel("Choose a scheduled departure to see availability.");
     private final javax.swing.JRadioButton[] roleButtons = {
@@ -60,8 +60,9 @@ public class AddBookingForm extends JFrame {
         returnTripCombo.setEnabled(false);
         seatsField.setText("1");
         ButtonGroup roleGroup = new ButtonGroup();
-        JPanel rolesPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 4));
+        JPanel rolesPanel = new JPanel(new GridLayout(2, 2, 18, 14));
         rolesPanel.setOpaque(false);
+        for (var roleButton : roleButtons) roleButton.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 32));
         for (int i = 0; i < roleButtons.length; i++) {
             roleGroup.add(roleButtons[i]);
             rolesPanel.add(roleButtons[i]);
@@ -104,12 +105,14 @@ public class AddBookingForm extends JFrame {
         card.add(form, BorderLayout.CENTER);
         JScrollPane scroll = new JScrollPane(card);
         scroll.setBorder(null);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.getViewport().setBackground(UITheme.BACKGROUND);
         add(scroll, BorderLayout.CENTER);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 14, 12));
         actions.setOpaque(false);
-        var save = UITheme.button("Confirm Booking");
+        var save = UITheme.button("Book Trip");
+        save.setToolTipText("Confirm booking");
         var clear = UITheme.secondaryButton("Clear");
         var home = UITheme.secondaryButton("Home");
         save.addActionListener(event -> addBooking());
