@@ -26,8 +26,8 @@ public class AddRouteForm extends JFrame {
     public AddRouteForm() {
         setTitle("Add Route");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(680, 580));
-        setSize(850, 680);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(18, 18));
 
@@ -61,13 +61,15 @@ public class AddRouteForm extends JFrame {
         card.add(form, BorderLayout.CENTER);
         JScrollPane scroll = new JScrollPane(card);
         scroll.setBorder(null);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.getViewport().setBackground(UITheme.BACKGROUND);
         add(scroll, BorderLayout.CENTER);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 14, 14));
         actions.setOpaque(false);
         var save = UITheme.button("Add Route");
-        var assign = UITheme.button("Apply Assignment");
+        var assign = UITheme.button("Assign Route");
+        assign.setToolTipText("Apply route assignment");
         var clear = UITheme.secondaryButton("Clear");
         var home = UITheme.secondaryButton("Home");
         save.addActionListener(event -> addRoute());
@@ -114,7 +116,10 @@ public class AddRouteForm extends JFrame {
         }
         Object selected = busCombo.getSelectedItem();
         CampusDataStore.BusItem assignedBus = selected instanceof CampusDataStore.BusItem bus ? bus : null;
-        CampusController.addRoute(route, assignedBus);
+        if (!CampusController.addRoute(route, assignedBus)) {
+            showControllerError("The route could not be saved.");
+            return;
+        }
         String assigned = assignedBus == null ? "Unassigned" : assignedBus.plateNumber;
         UITheme.showMessage(this, "Added " + route + ". Assigned bus: " + assigned + ".", "Route added");
         clearFields();
@@ -128,7 +133,10 @@ public class AddRouteForm extends JFrame {
         }
         Object selectedBus = busCombo.getSelectedItem();
         CampusDataStore.BusItem assignedBus = selectedBus instanceof CampusDataStore.BusItem bus ? bus : null;
-        CampusController.assignBus(route, assignedBus);
+        if (!CampusController.assignBus(route, assignedBus)) {
+            showControllerError("The route assignment could not be saved.");
+            return;
+        }
         String assigned = assignedBus == null ? "Unassigned" : assignedBus.plateNumber;
         UITheme.showMessage(this, route.summary() + " is now assigned to " + assigned + ".", "Assignment updated");
         existingRouteCombo.setSelectedIndex(0);
@@ -150,8 +158,12 @@ public class AddRouteForm extends JFrame {
     }
 
     private void goHome() {
-        new Welcome().setVisible(true);
-        dispose();
+        WindowNavigation.open(this, new Welcome());
+    }
+
+    private void showControllerError(String fallback) {
+        String error = CampusController.persistenceError();
+        UITheme.showError(this, error == null ? fallback : error);
     }
 
     public static void main(String[] args) {

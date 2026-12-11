@@ -34,8 +34,8 @@ public class ViewRoutesFrame extends JFrame {
     public ViewRoutesFrame() {
         setTitle("View Routes");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(760, 550));
-        setSize(1100, 720);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(18, 18));
         JPanel header = new JPanel(new BorderLayout());
@@ -63,7 +63,8 @@ public class ViewRoutesFrame extends JFrame {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 12));
         actions.setOpaque(false);
-        var edit = UITheme.button("Update / Edit");
+        var edit = UITheme.button("Edit Route");
+        edit.setToolTipText("Update route details");
         var delete = UITheme.dangerButton("Delete");
         var home = UITheme.secondaryButton("Home");
         edit.addActionListener(event -> editRoute());
@@ -158,7 +159,10 @@ public class ViewRoutesFrame extends JFrame {
         }
         Object assigned = buses.getSelectedItem();
         CampusDataStore.BusItem assignedBus = assigned instanceof CampusDataStore.BusItem bus ? bus : null;
-        CampusController.updateRoute(route, newFrom, newTo, newFare, assignedBus);
+        if (!CampusController.updateRoute(route, newFrom, newTo, newFare, assignedBus)) {
+            showControllerError("The route could not be updated.");
+            return;
+        }
         refreshTable();
     }
 
@@ -173,7 +177,7 @@ public class ViewRoutesFrame extends JFrame {
         if (!UITheme.showConfirm(this, "Delete " + route.summary() + "?" +
                 (relatedBookings == 0 ? "" : " Its " + relatedBookings + " related booking(s) will also be removed."))) return;
         if (!CampusController.deleteRoute(route)) {
-            UITheme.showError(this, "This route has scheduled or completed trip history. Keep the route so those records remain available.");
+            showControllerError("This route has scheduled or completed trip history. Keep the route so those records remain available.");
             return;
         }
         refreshTable();
@@ -188,8 +192,12 @@ public class ViewRoutesFrame extends JFrame {
     }
 
     private void goHome() {
-        new Welcome().setVisible(true);
-        dispose();
+        WindowNavigation.open(this, new Welcome());
+    }
+
+    private void showControllerError(String fallback) {
+        String error = CampusController.persistenceError();
+        UITheme.showError(this, error == null ? fallback : error);
     }
 
     @FunctionalInterface

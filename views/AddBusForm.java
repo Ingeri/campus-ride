@@ -24,8 +24,8 @@ public class AddBusForm extends JFrame {
     public AddBusForm() {
         setTitle("Add Bus");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(680, 580));
-        setSize(850, 680);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(18, 18));
 
@@ -58,6 +58,7 @@ public class AddBusForm extends JFrame {
         card.add(form, BorderLayout.CENTER);
         JScrollPane scroll = new JScrollPane(card);
         scroll.setBorder(null);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.getViewport().setBackground(UITheme.BACKGROUND);
         add(scroll, BorderLayout.CENTER);
 
@@ -110,7 +111,8 @@ public class AddBusForm extends JFrame {
         String driverName = selectedDriver instanceof CampusDataStore.DriverItem driver ? driver.fullName : "Unassigned";
         boolean saved = CampusController.addBus(new CampusDataStore.BusItem(plate, driverName, capacity, route));
         if (!saved) {
-            UITheme.showError(this, "That driver is already assigned to another bus.");
+            String error = CampusController.persistenceError();
+            UITheme.showError(this, error == null ? "That driver is already assigned to another bus." : error);
             return;
         }
         UITheme.showMessage(this, "Bus " + plate + " has been added.", "Bus added");
@@ -132,7 +134,6 @@ public class AddBusForm extends JFrame {
     }
 
     private void goHome() {
-        new Welcome().setVisible(true);
-        dispose();
+        WindowNavigation.open(this, new Welcome());
     }
 }

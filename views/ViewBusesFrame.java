@@ -33,8 +33,8 @@ public class ViewBusesFrame extends JFrame {
     public ViewBusesFrame() {
         setTitle("View Buses");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(780, 560));
-        setSize(1150, 740);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(18, 18));
         JPanel header = new JPanel(new BorderLayout());
@@ -62,8 +62,10 @@ public class ViewBusesFrame extends JFrame {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 12));
         actions.setOpaque(false);
-        var edit = UITheme.button("Update / Edit");
-        var assign = UITheme.button("Assign / Change Route");
+        var edit = UITheme.button("Edit Bus");
+        var assign = UITheme.button("Assign Route");
+        edit.setToolTipText("Update bus details");
+        assign.setToolTipText("Assign or change route");
         var delete = UITheme.dangerButton("Delete");
         var home = UITheme.secondaryButton("Home");
         edit.addActionListener(event -> editBus(false));
@@ -190,7 +192,7 @@ public class ViewBusesFrame extends JFrame {
         String newRoute = selectedRoute instanceof CampusDataStore.RouteItem item ? item.summary() : "Unassigned";
         String newStatus = routeOnly ? bus.status : (String) status.getSelectedItem();
         if (!CampusController.updateBus(bus, newPlate, newDriver, newCapacity, newRoute, newStatus)) {
-            UITheme.showError(this, "Driver is already assigned, or an upcoming trip prevents this change.");
+            showControllerError("Driver is already assigned, or an upcoming trip prevents this change.");
             return;
         }
         refreshTable();
@@ -207,7 +209,7 @@ public class ViewBusesFrame extends JFrame {
         if (!UITheme.showConfirm(this, "Delete bus " + bus.plateNumber + "?" +
                 (relatedBookings == 0 ? "" : " Its " + relatedBookings + " related booking(s) will also be removed."))) return;
         if (!CampusController.deleteBus(bus)) {
-            UITheme.showError(this, "This bus has trip history. Change its status to INACTIVE instead so historical records are preserved.");
+            showControllerError("This bus has trip history. Change its status to INACTIVE instead so historical records are preserved.");
             return;
         }
         refreshTable();
@@ -222,8 +224,12 @@ public class ViewBusesFrame extends JFrame {
     }
 
     private void goHome() {
-        new Welcome().setVisible(true);
-        dispose();
+        WindowNavigation.open(this, new Welcome());
+    }
+
+    private void showControllerError(String fallback) {
+        String error = CampusController.persistenceError();
+        UITheme.showError(this, error == null ? fallback : error);
     }
 
     @FunctionalInterface

@@ -7,6 +7,9 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.text.NumberFormat;
 import java.util.Locale;
 import javax.swing.BorderFactory;
@@ -24,12 +27,14 @@ public class ReportsFrame extends JFrame {
     private final DefaultTableModel busModel = model(
             "Plate Number", "Driver", "Assigned Route", "Seat Capacity", "Seats Sold", "Estimated Trips", "Revenue (RWF)");
     private final DefaultTableModel breakdownModel = model("Category", "Name", "Bookings", "Seats Sold", "Income (RWF)");
+    private final DefaultTableModel tripModel = model("Route", "Type", "Start", "Estimated arrival",
+            "Bus ready", "Status", "Buses and drivers", "Passengers (seats / bus)", "Seats sold", "Seats left");
 
     public ReportsFrame() {
         setTitle("Reports & Analytics");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(900, 650));
-        setSize(1280, 850);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(18, 18));
 
@@ -49,10 +54,13 @@ public class ReportsFrame extends JFrame {
         UITheme.styleTable(buses);
         JTable breakdown = new JTable(breakdownModel);
         UITheme.styleTable(breakdown);
+        JTable trips = new JTable(tripModel);
+        UITheme.styleTable(trips);
         JTabbedPane tabs = new JTabbedPane();
         tabs.setFont(UITheme.BODY_FONT);
         tabs.addTab("Bus performance", new JScrollPane(buses));
         tabs.addTab("Income by route / role", new JScrollPane(breakdown));
+        tabs.addTab("Trip details", new JScrollPane(trips));
         JPanel tableCard = UITheme.card();
         tableCard.add(tabs, BorderLayout.CENTER);
         content.add(tableCard, BorderLayout.CENTER);
@@ -60,13 +68,11 @@ public class ReportsFrame extends JFrame {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 14, 14));
         actions.setOpaque(false);
-        var refresh = UITheme.button("Reset / Refresh");
+        var refresh = UITheme.button("Refresh");
+        refresh.setToolTipText("Reset and refresh report");
         var home = UITheme.secondaryButton("Home");
         refresh.addActionListener(event -> refreshReport());
-        home.addActionListener(event -> {
-            new Welcome().setVisible(true);
-            dispose();
-        });
+        home.addActionListener(event -> WindowNavigation.open(this, new Welcome()));
         actions.add(refresh);
         actions.add(home);
         add(actions, BorderLayout.SOUTH);
@@ -128,8 +134,41 @@ public class ReportsFrame extends JFrame {
             }
             breakdownModel.addRow(new Object[]{"Role", role, count, sold, number.format(Math.round(income))});
         }
+        refreshTripDetails();
         kpis.revalidate();
         kpis.repaint();
+    }
+
+    private void refreshTripDetails() {
+        tripModel.setRowCount(0);
+        DateTimeFormatter time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+        for (CampusDataStore.TripItem trip : CampusDataStore.tripGroups()) {
+            List<CampusDataStore.TripItem> assignments = CampusDataStore.assignedBuses(trip);
+            List<String> buses = new ArrayList<>();
+            for (CampusDataStore.TripItem assignment : assignments) {
+                CampusDataStore.BusItem bus = CampusDataStore.findBus(assignment.busPlate);
+                buses.add(assignment.busPlate + " / " + assignment.driverName
+                        + (bus == null ? "" : " / " + bus.capacity + " seats"));
+            }
+            List<String> passengers = new ArrayList<>();
+            for (CampusDataStore.BookingItem booking : CampusDataStore.bookings) {
+                boolean outbound = booking.trip != null && booking.trip.groupId.equals(trip.groupId);
+                boolean returning = booking.returnTrip != null && booking.returnTrip.groupId.equals(trip.groupId);
+                if (outbound || returning) {
+                    String direction = returning ? "return"
+                            : booking.roundTrip && CampusDataStore.TripItem.RETURN.equals(trip.tripType)
+                            ? "round trip; same bus returns at " + trip.returnTime.format(time) : "outbound";
+                    passengers.add(booking.passengerName + " (" + booking.passengerRole + "), "
+                            + booking.seats + " seat(s), bus " + booking.busPlate + ", " + direction);
+                }
+            }
+            tripModel.addRow(new Object[]{trip.routeSummary,
+                    CampusDataStore.TripItem.RETURN.equals(trip.tripType) ? "Return" : "One-way",
+                    trip.departureTime.format(time), trip.endTime.format(time), trip.returnTime.format(time),
+                    trip.status, String.join("; ", buses),
+                    passengers.isEmpty() ? "No passengers booked" : String.join("; ", passengers),
+                    CampusDataStore.seatsBooked(trip), CampusDataStore.remainingSeats(trip)});
+        }
     }
 
     private long bookingsForRoute(String summary) {
@@ -140,10 +179,10 @@ public class ReportsFrame extends JFrame {
         JPanel card = UITheme.card();
         card.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
         JLabel heading = new JLabel(title);
-        heading.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 15));
+        heading.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 28));
         heading.setForeground(UITheme.MUTED);
         JLabel metric = new JLabel("<html><div style='width:170px'>" + value + "</div></html>");
-        metric.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 21));
+        metric.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 32));
         metric.setForeground(UITheme.PRIMARY);
         JPanel labels = new JPanel(new BorderLayout(4, 8));
         labels.setOpaque(false);

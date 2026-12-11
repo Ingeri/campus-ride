@@ -63,15 +63,20 @@ public final class Database implements CampusRepository {
                 }
             }
             try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery(
-                    "SELECT t.id, t.route_id, t.bus_id, t.driver_id, t.departure_at, t.status "
+                    "SELECT t.id, t.trip_group_id, t.route_id, t.bus_id, t.driver_id, t.trip_type, "
+                            + "t.departure_at, t.end_at, t.return_at, t.status "
                             + "FROM trips t ORDER BY t.departure_at")) {
                 while (rs.next()) {
                     String route = routeNames.get(rs.getInt("route_id"));
                     String plate = busPlates.get(rs.getInt("bus_id"));
                     String driver = driverNames.get(rs.getInt("driver_id"));
                     if (route == null || plate == null || driver == null) continue;
-                    var trip = new CampusDataStore.TripItem(rs.getInt("id"), route, plate, driver,
-                            rs.getTimestamp("departure_at").toLocalDateTime(), rs.getString("status"));
+                    var trip = new CampusDataStore.TripItem(rs.getInt("id"), rs.getString("trip_group_id"),
+                            route, plate, driver,
+                            rs.getTimestamp("departure_at").toLocalDateTime(),
+                            rs.getTimestamp("end_at").toLocalDateTime(),
+                            rs.getTimestamp("return_at").toLocalDateTime(),
+                            rs.getString("trip_type"), rs.getString("status"));
                     CampusDataStore.trips.add(trip);
                     tripItems.put(rs.getLong("id"), trip);
                     if ("COMPLETED".equals(trip.status)) {
@@ -90,19 +95,15 @@ public final class Database implements CampusRepository {
                     booking.trip = trip;
                     long returnId = rs.getLong("return_trip_id");
                     if (!rs.wasNull()) booking.returnTrip = tripItems.get(returnId);
-                    booking.roundTrip = booking.returnTrip != null;
+                    booking.roundTrip = rs.getBoolean("round_trip");
                     CampusDataStore.bookings.add(booking);
                 }
-            }
-            if (CampusDataStore.routes.isEmpty()) {
-                CampusDataStore.seedDefaults();
-                return save();
             }
             return true;
         } catch (SQLException e) {
             clearModel();
-            CampusDataStore.seedDefaults();
             System.err.println("MySQL connection failed: " + e.getMessage());
+            e.printStackTrace(System.err);
             return false;
         }
     }
@@ -149,14 +150,20 @@ public final class Database implements CampusRepository {
             }
             Map<CampusDataStore.TripItem, Long> tripIds = new HashMap<>();
             try (PreparedStatement p = c.prepareStatement(
-                    "INSERT INTO trips(route_id,bus_id,driver_id,departure_at,status) VALUES(?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
+                    "INSERT INTO trips(trip_group_id,route_id,bus_id,driver_id,trip_type,departure_at,end_at,return_at,status) "
+                            + "VALUES(?,?,?,?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
                 for (var trip : CampusDataStore.trips) {
                     Integer routeId = routeIds.get(trip.routeSummary);
                     Integer busId = busIds.get(trip.busPlate);
                     Integer driverId = driverIds.get(trip.driverName);
                     if (routeId == null || busId == null || driverId == null) continue;
-                    p.setInt(1, routeId); p.setInt(2, busId); p.setInt(3, driverId);
-                    p.setTimestamp(4, Timestamp.valueOf(trip.departureTime)); p.setString(5, trip.status); p.executeUpdate();
+                    p.setString(1, trip.groupId);
+                    p.setInt(2, routeId); p.setInt(3, busId); p.setInt(4, driverId);
+                    p.setString(5, trip.tripType);
+                    p.setTimestamp(6, Timestamp.valueOf(trip.departureTime));
+                    p.setTimestamp(7, Timestamp.valueOf(trip.endTime));
+                    p.setTimestamp(8, Timestamp.valueOf(trip.returnTime));
+                    p.setString(9, trip.status); p.executeUpdate();
                     try (ResultSet keys = p.getGeneratedKeys()) { keys.next(); tripIds.put(trip, keys.getLong(1)); }
                 }
             }
@@ -169,13 +176,15 @@ public final class Database implements CampusRepository {
                     Long returnTripId = tripIds.get(booking.returnTrip);
                     if (returnTripId == null) p.setNull(2, java.sql.Types.BIGINT); else p.setLong(2, returnTripId);
                     p.setString(3, booking.passengerName); p.setString(4, booking.passengerRole);
-                    p.setInt(5, booking.seats); p.setBoolean(6, returnTripId != null); p.setDouble(7, booking.totalFare); p.addBatch();
+                    p.setInt(5, booking.seats); p.setBoolean(6, booking.roundTrip); p.setDouble(7, booking.totalFare); p.addBatch();
                 }
                 p.executeBatch();
             }
             c.commit();
             return true;
         } catch (SQLException e) {
+            System.err.println("Could not save Campus Ride data to MySQL: " + e.getMessage());
+            e.printStackTrace(System.err);
             return false;
         }
     }

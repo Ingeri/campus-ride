@@ -19,8 +19,8 @@ public class Welcome extends JFrame {
     public Welcome() {
         setTitle("Campus Ride Fare & Trip Planner");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(760, 620));
-        setSize(1100, 780);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(24, 24));
 
@@ -74,15 +74,14 @@ public class Welcome extends JFrame {
     private void addAction(JPanel panel, String text, Runnable action) {
         JPanel card = UITheme.card();
         JButton button = UITheme.button(text);
-        button.setPreferredSize(new Dimension(240, 66));
+        button.setPreferredSize(new Dimension(280, 76));
         button.addActionListener(event -> action.run());
         card.add(button, BorderLayout.CENTER);
         panel.add(card);
     }
 
     private void openWindow(JFrame nextFrame) {
-        nextFrame.setVisible(true);
-        dispose();
+        WindowNavigation.open(this, nextFrame);
     }
 
     public static void main(String[] args) {

@@ -1,7 +1,10 @@
 package models;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -81,26 +84,53 @@ public final class CampusDataStore {
     }
 
     public static final class TripItem {
+        public static final String ONE_WAY = "ONE_WAY";
+        public static final String RETURN = "RETURN";
+
         public int id;
+        public String groupId;
         public String routeSummary;
         public String busPlate;
         public String driverName;
         public LocalDateTime departureTime;
+        public LocalDateTime endTime;
+        public LocalDateTime returnTime;
+        public String tripType;
         public String status;
 
         public TripItem(int id, String routeSummary, String busPlate, String driverName,
                         LocalDateTime departureTime, String status) {
+            this(id, routeSummary, busPlate, driverName, departureTime,
+                    departureTime.plusHours(1), departureTime.plusMinutes(90), ONE_WAY, status);
+        }
+
+        public TripItem(int id, String routeSummary, String busPlate, String driverName,
+                        LocalDateTime departureTime, LocalDateTime endTime, LocalDateTime returnTime,
+                        String tripType, String status) {
+            this(id, UUID.randomUUID().toString(), routeSummary, busPlate, driverName,
+                    departureTime, endTime, returnTime, tripType, status);
+        }
+
+        public TripItem(int id, String groupId, String routeSummary, String busPlate, String driverName,
+                        LocalDateTime departureTime, LocalDateTime endTime, LocalDateTime returnTime,
+                        String tripType, String status) {
             this.id = id;
+            this.groupId = groupId;
             this.routeSummary = routeSummary;
             this.busPlate = busPlate;
             this.driverName = driverName;
             this.departureTime = departureTime;
+            this.endTime = endTime;
+            this.returnTime = returnTime;
+            this.tripType = tripType;
             this.status = status;
         }
 
         @Override public String toString() {
-            return departureTime.format(DateTimeFormatter.ofPattern("EEE, dd MMM · HH:mm")) + " | "
-                    + routeSummary + " | " + busPlate + " | " + driverName;
+            int busCount = assignedBuses(this).size();
+            return departureTime.format(DateTimeFormatter.ofPattern("EEE, dd MMM · HH:mm")) + "–"
+                    + endTime.format(DateTimeFormatter.ofPattern("HH:mm")) + " | "
+                    + routeSummary + " | " + busCount + (busCount == 1 ? " bus" : " buses");
         }
     }
 
@@ -138,84 +168,6 @@ public final class CampusDataStore {
     public static final List<TripItem> trips = new ArrayList<>();
     public static final List<BookingItem> bookings = new ArrayList<>();
 
-    static {
-        seedDefaults();
-    }
-
-    static void seedDefaults() {
-        RouteItem downtown = new RouteItem("Campus Gate", "Downtown", 300);
-        RouteItem nyabugogo = new RouteItem("Campus Gate", "Nyabugogo", 400);
-        RouteItem kimironko = new RouteItem("Campus Gate", "Kimironko", 500);
-        RouteItem remera = new RouteItem("Campus Gate", "Remera", 350);
-        RouteItem heights = new RouteItem("Campus Gate", "Kigali Heights", 450);
-        RouteItem kacyiru = new RouteItem("Campus Gate", "Kacyiru", 350);
-        RouteItem busogo = new RouteItem("Campus Gate", "Gisozi", 400);
-        RouteItem downtownReturn = new RouteItem("Downtown", "Campus Gate", 300);
-        routes.add(downtown);
-        routes.add(nyabugogo);
-        routes.add(kimironko);
-        routes.add(remera);
-        routes.add(heights);
-        routes.add(kacyiru);
-        routes.add(busogo);
-        routes.add(downtownReturn);
-
-        drivers.add(new DriverItem("Jean Claude", "DL-1001", "+250 788 100 001", "ACTIVE"));
-        drivers.add(new DriverItem("Aline Mukamana", "DL-1002", "+250 788 100 002", "ACTIVE"));
-        drivers.add(new DriverItem("Eric Niyonzima", "DL-1003", "+250 788 100 003", "ACTIVE"));
-        drivers.add(new DriverItem("Diane Uwase", "DL-1004", "+250 788 100 004", "ACTIVE"));
-        drivers.add(new DriverItem("Patrick Habimana", "DL-1005", "+250 788 100 005", "ACTIVE"));
-        drivers.add(new DriverItem("Alice Ingabire", "DL-1006", "+250 788 100 006", "ACTIVE"));
-        drivers.add(new DriverItem("Emmanuel Mugisha", "DL-1007", "+250 788 100 007", "ACTIVE"));
-        drivers.add(new DriverItem("Mutesi Aurore", "DL-1008", "+250 788 100 008", "ACTIVE"));
-        drivers.add(new DriverItem("Jeannette Uwera", "DL-1009", "+250 788 100 009", "ACTIVE"));
-
-        buses.add(new BusItem("RAD 324 C", "Jean Claude", 40, downtown.summary(), 0));
-        buses.add(new BusItem("RAD 412 B", "Aline Mukamana", 35, nyabugogo.summary(), 0));
-        buses.add(new BusItem("RAD 789 C", "Eric Niyonzima", 30, kimironko.summary(), 0));
-        buses.add(new BusItem("RAE 105 A", "Diane Uwase", 50, remera.summary(), 0));
-        buses.add(new BusItem("RAF 618 D", "Patrick Habimana", 45, heights.summary(), 0));
-        buses.add(new BusItem("RAC 203 F", "Alice Ingabire", 32, kacyiru.summary(), 0));
-        buses.add(new BusItem("RAE 224 B", "Emmanuel Mugisha", 36, downtown.summary(), 0));
-        buses.add(new BusItem("RAD 556 E", "Mutesi Aurore", 42, nyabugogo.summary(), 0));
-        buses.add(new BusItem("RAA 101 A", "Jeannette Uwera", 34, downtownReturn.summary(), 0));
-
-        LocalDateTime firstDeparture = LocalDateTime.now().plusDays(1).withHour(8).withMinute(0).withSecond(0).withNano(0);
-        int tripId = 1;
-        for (BusItem bus : buses) {
-            TripItem first = new TripItem(tripId++, bus.assignedRoute, bus.plateNumber, bus.driverName,
-                    firstDeparture, "SCHEDULED");
-            TripItem second = new TripItem(tripId++, bus.assignedRoute, bus.plateNumber, bus.driverName,
-                    firstDeparture.plusHours(4), "SCHEDULED");
-            trips.add(first);
-            trips.add(second);
-        }
-
-        addSampleBooking("Samuel Nkurunziza", "Student", downtown.summary(), "RAD 324 C", 2, false, 480);
-        addSampleBooking("Grace Uwamahoro", "Lecturer", downtown.summary(), "RAD 324 C", 1, false, 255);
-        addSampleBooking("Emmanuel Hakizimana", "Staff", nyabugogo.summary(), "RAD 412 B", 1, false, 360);
-        addSampleBooking("Chantal Mukamana", "Visitor / Standard", nyabugogo.summary(), "RAD 412 B", 2, false, 800);
-        addSampleBooking("David Mugenzi", "Student", kimironko.summary(), "RAD 789 C", 3, false, 1200);
-        addSampleBooking("Beata Nyirahabimana", "Lecturer", remera.summary(), "RAE 105 A", 1, false, 297.5);
-        addSampleBooking("Claude Niyitegeka", "Staff", heights.summary(), "RAF 618 D", 2, false, 810);
-        addSampleBooking("Olive Mukamana", "Visitor / Standard", kacyiru.summary(), "RAC 203 F", 1, false, 350);
-        BookingItem roundTrip = new BookingItem("Diane Uwamariya", "Student", downtown.summary(),
-                "RAD 324 C", 1, true, 480);
-        roundTrip.trip = trips.stream().filter(trip -> trip.routeSummary.equals(downtown.summary())
-                && trip.busPlate.equals("RAD 324 C")).findFirst().orElse(null);
-        roundTrip.returnTrip = trips.stream().filter(trip -> trip.routeSummary.equals(downtownReturn.summary())
-                && trip.departureTime.isAfter(roundTrip.trip.departureTime)).findFirst().orElse(null);
-        bookings.add(roundTrip);
-    }
-
-    private static void addSampleBooking(String name, String role, String route, String plate,
-                                         int seats, boolean roundTrip, double fare) {
-        BookingItem booking = new BookingItem(name, role, route, plate, seats, roundTrip, fare);
-        booking.trip = trips.stream().filter(t -> t.routeSummary.equals(route) && t.busPlate.equals(plate))
-                .findFirst().orElse(null);
-        bookings.add(booking);
-    }
-
     public static RouteItem findRoute(String summary) {
         for (RouteItem route : routes) {
             if (route.summary().equals(summary)) {
@@ -245,13 +197,40 @@ public final class CampusDataStore {
     }
 
     public static int seatsBooked(TripItem trip) {
-        return bookings.stream().filter(booking -> booking.trip == trip || booking.returnTrip == trip)
+        return bookings.stream().filter(booking -> booking.trip != null && booking.trip.groupId.equals(trip.groupId)
+                        || booking.returnTrip != null && booking.returnTrip.groupId.equals(trip.groupId))
                 .mapToInt(booking -> booking.seats).sum();
     }
 
     public static int remainingSeats(TripItem trip) {
+        int capacity = assignedBuses(trip).stream().mapToInt(item -> {
+            BusItem bus = findBus(item.busPlate);
+            return bus == null || !"ACTIVE".equals(bus.status) ? 0 : bus.capacity;
+        }).sum();
+        return Math.max(0, capacity - seatsBooked(trip));
+    }
+
+    public static List<TripItem> assignedBuses(TripItem trip) {
+        return trips.stream().filter(item -> item.groupId.equals(trip.groupId)).toList();
+    }
+
+    public static List<TripItem> tripGroups() {
+        Map<String, TripItem> groups = new LinkedHashMap<>();
+        for (TripItem trip : trips) groups.putIfAbsent(trip.groupId, trip);
+        return List.copyOf(groups.values());
+    }
+
+    public static int remainingSeatsOnBus(TripItem trip) {
         BusItem bus = findBus(trip.busPlate);
-        return bus == null ? 0 : Math.max(0, bus.capacity - seatsBooked(trip));
+        if (bus == null || !"ACTIVE".equals(bus.status)) return 0;
+        int booked = bookings.stream()
+                .filter(booking -> booking.trip == trip || booking.returnTrip == trip)
+                .mapToInt(booking -> booking.seats).sum();
+        return Math.max(0, bus.capacity - booked);
+    }
+
+    public static int largestAvailableBusCapacity(TripItem trip) {
+        return assignedBuses(trip).stream().mapToInt(CampusDataStore::remainingSeatsOnBus).max().orElse(0);
     }
 
     public static List<TripItem> possibleReturnTrips(TripItem outbound) {
@@ -260,17 +239,23 @@ public final class CampusDataStore {
         RouteItem reverse = routes.stream().filter(route -> route.from.equals(outboundRoute.to)
                 && route.to.equals(outboundRoute.from)).findFirst().orElse(null);
         if (reverse == null) return List.of();
-        return trips.stream().filter(trip -> trip.routeSummary.equals(reverse.summary())
+        return tripGroups().stream().filter(trip -> trip.routeSummary.equals(reverse.summary())
                 && trip.departureTime.isAfter(outbound.departureTime)
                 && trip.departureTime.isAfter(LocalDateTime.now())
                 && ("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status))
                 && remainingSeats(trip) > 0).toList();
     }
 
-    public static double bookingFare(TripItem outbound, TripItem returnTrip, int seats, String role) {
+    public static double bookingFare(TripItem outbound, TripItem returnTrip, int seats, String role,
+                                     boolean roundTrip) {
         double fare = routeFare(outbound.routeSummary);
         if (returnTrip != null) fare += routeFare(returnTrip.routeSummary);
+        else if (roundTrip && TripItem.RETURN.equals(outbound.tripType)) fare += routeFare(outbound.routeSummary);
         return fare * seats * discountMultiplier(role);
+    }
+
+    public static double bookingFare(TripItem outbound, TripItem returnTrip, int seats, String role) {
+        return bookingFare(outbound, returnTrip, seats, role, returnTrip != null);
     }
 
     public static int tripCount(String busPlate) {

@@ -23,20 +23,20 @@ import javax.swing.table.TableRowSorter;
 
 public class ViewBookingsFrame extends JFrame {
     private final DefaultTableModel model = new DefaultTableModel(
-            new Object[]{"Passenger", "Role", "Route", "Departure", "Return departure", "Bus", "Seats", "Trip Type", "Total Fare (RWF)"}, 0) {
+            new Object[]{"Passenger", "Role", "Route", "Departure", "Bus return time", "Bus", "Seats", "Trip Type", "Total Fare (RWF)"}, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
     private final JTable table = new JTable(model);
     private final TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(model);
     private final JTextField search = UITheme.textField();
     private final JComboBox<String> category = new JComboBox<>(new String[]{
-            "All fields", "Passenger", "Role", "Route", "Departure", "Return departure", "Bus", "Trip type"});
+            "All fields", "Passenger", "Role", "Route", "Departure", "Bus return time", "Bus", "Trip type"});
 
     public ViewBookingsFrame() {
         setTitle("View Bookings");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(820, 560));
-        setSize(1200, 760);
+        setMinimumSize(new Dimension(1200, 900));
+        setSize(1280, 960);
         getContentPane().setBackground(UITheme.BACKGROUND);
         setLayout(new BorderLayout(18, 18));
         JPanel header = new JPanel(new BorderLayout());
@@ -64,7 +64,8 @@ public class ViewBookingsFrame extends JFrame {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 12));
         actions.setOpaque(false);
-        var edit = UITheme.button("Update / Edit");
+        var edit = UITheme.button("Edit");
+        edit.setToolTipText("Update booking");
         var delete = UITheme.dangerButton("Delete");
         var home = UITheme.secondaryButton("Home");
         edit.addActionListener(event -> editBooking());
@@ -85,7 +86,7 @@ public class ViewBookingsFrame extends JFrame {
         for (CampusDataStore.BookingItem booking : CampusDataStore.bookings) {
             model.addRow(new Object[]{booking.passengerName, booking.passengerRole, booking.routeSummary,
                     booking.trip == null ? "" : booking.trip.departureTime.toString(),
-                    booking.returnTrip == null ? "—" : booking.returnTrip.departureTime.toString(),
+                    busReturnTime(booking),
                     booking.busPlate, booking.seats,
                     booking.roundTrip ? "Round Trip" : "One-Way",
                     (int) booking.totalFare});
@@ -126,35 +127,68 @@ public class ViewBookingsFrame extends JFrame {
         role.setSelectedItem(booking.passengerRole);
         UITheme.styleCombo(role);
         JComboBox<CampusDataStore.TripItem> trip = new JComboBox<>();
-        for (CampusDataStore.TripItem item : CampusDataStore.trips) {
-            if ("SCHEDULED".equals(item.status) || "BOARDING".equals(item.status) || item == booking.trip) trip.addItem(item);
+        for (CampusDataStore.TripItem item : CampusDataStore.tripGroups()) {
+            if ("SCHEDULED".equals(item.status) || "BOARDING".equals(item.status)
+                    || booking.trip != null && item.groupId.equals(booking.trip.groupId)) trip.addItem(item);
         }
-        trip.setSelectedItem(booking.trip);
+        selectGroup(trip, booking.trip);
         UITheme.styleCombo(trip);
         JComboBox<CampusDataStore.TripItem> returnTrip = new JComboBox<>();
         UITheme.styleCombo(returnTrip);
+        javax.swing.JLabel returnInfo = UITheme.label("");
+        javax.swing.JLabel returnInfoLabel = UITheme.label("Return details");
+        javax.swing.JLabel legacyReturnLabel = UITheme.label("Existing return departure");
         JTextField seats = UITheme.textField();
         seats.setText(String.valueOf(booking.seats));
         javax.swing.JCheckBox roundTrip = UITheme.checkBox("Round trip");
         roundTrip.setSelected(booking.roundTrip);
+        boolean hasLegacyReturn = booking.returnTrip != null;
         Runnable refreshReturns = () -> {
+            CampusDataStore.TripItem outbound = (CampusDataStore.TripItem) trip.getSelectedItem();
+            boolean sameBusReturn = outbound != null
+                    && CampusDataStore.TripItem.RETURN.equals(outbound.tripType);
+            boolean preserveLegacyReturn = hasLegacyReturn && sameGroup(booking.trip, outbound)
+                    && !sameBusReturn;
+            roundTrip.setEnabled(sameBusReturn || preserveLegacyReturn);
+            if (!roundTrip.isEnabled()) roundTrip.setSelected(false);
+            boolean showLegacyReturn = roundTrip.isSelected() && preserveLegacyReturn;
+            returnTrip.setVisible(showLegacyReturn);
+            legacyReturnLabel.setVisible(showLegacyReturn);
+            returnInfo.setVisible(roundTrip.isSelected());
+            returnInfoLabel.setVisible(roundTrip.isSelected());
+            if (roundTrip.isSelected() && sameBusReturn) {
+                returnInfo.setText("Same bus returns at "
+                        + outbound.returnTime.format(java.time.format.DateTimeFormatter.ofPattern("EEE, dd MMM yyyy 'at' HH:mm")));
+            } else if (showLegacyReturn) {
+                returnInfo.setText("Existing reverse-route departure");
+            } else {
+                returnInfo.setText("");
+            }
             Object previous = returnTrip.getSelectedItem();
             returnTrip.removeAllItems();
-            CampusDataStore.TripItem outbound = (CampusDataStore.TripItem) trip.getSelectedItem();
-            if (roundTrip.isSelected() && outbound != null) {
+            if (showLegacyReturn && outbound != null) {
                 for (var option : CampusDataStore.possibleReturnTrips(outbound)) returnTrip.addItem(option);
+                boolean containsExistingReturn = booking.returnTrip != null;
+                for (int i = 0; containsExistingReturn && i < returnTrip.getItemCount(); i++) {
+                    if (returnTrip.getItemAt(i).groupId.equals(booking.returnTrip.groupId)) {
+                        containsExistingReturn = false;
+                    }
+                }
+                if (containsExistingReturn) {
+                    returnTrip.addItem(booking.returnTrip);
+                }
                 if (previous instanceof CampusDataStore.TripItem old) {
                     for (int i = 0; i < returnTrip.getItemCount(); i++) {
-                        if (returnTrip.getItemAt(i) == old) returnTrip.setSelectedIndex(i);
+                        if (returnTrip.getItemAt(i).groupId.equals(old.groupId)) returnTrip.setSelectedIndex(i);
                     }
                 }
             }
-            returnTrip.setEnabled(roundTrip.isSelected());
+            returnTrip.setEnabled(showLegacyReturn);
         };
         trip.addActionListener(event -> refreshReturns.run());
         roundTrip.addActionListener(event -> refreshReturns.run());
         refreshReturns.run();
-        if (booking.returnTrip != null) returnTrip.setSelectedItem(booking.returnTrip);
+        if (booking.returnTrip != null) selectGroup(returnTrip, booking.returnTrip);
         JPanel form = new JPanel(new GridBagLayout());
         GridBagConstraints gc = new GridBagConstraints();
         gc.insets = new Insets(7, 7, 7, 7);
@@ -162,9 +196,18 @@ public class ViewBookingsFrame extends JFrame {
         addDialogRow(form, gc, 0, "Passenger", passenger);
         addDialogRow(form, gc, 1, "Role", role);
         addDialogRow(form, gc, 2, "Departure", trip);
-        addDialogRow(form, gc, 3, "Return departure", returnTrip);
-        addDialogRow(form, gc, 4, "Seats", seats);
-        gc.gridy = 5;
+        gc.gridy = 3;
+        gc.gridx = 0;
+        form.add(returnInfoLabel, gc);
+        gc.gridx = 1;
+        form.add(returnInfo, gc);
+        gc.gridy = 4;
+        gc.gridx = 0;
+        form.add(legacyReturnLabel, gc);
+        gc.gridx = 1;
+        form.add(returnTrip, gc);
+        addDialogRow(form, gc, 5, "Seats", seats);
+        gc.gridy = 6;
         gc.gridx = 1;
         form.add(roundTrip, gc);
         int choice = javax.swing.JOptionPane.showConfirmDialog(this, form, "Edit booking",
@@ -172,6 +215,7 @@ public class ViewBookingsFrame extends JFrame {
         if (choice != javax.swing.JOptionPane.OK_OPTION) return;
         CampusDataStore.TripItem selectedTrip = (CampusDataStore.TripItem) trip.getSelectedItem();
         CampusDataStore.TripItem selectedReturn = roundTrip.isSelected()
+                && !CampusDataStore.TripItem.RETURN.equals(selectedTrip == null ? null : selectedTrip.tripType)
                 ? (CampusDataStore.TripItem) returnTrip.getSelectedItem() : null;
         int seatCount;
         try {
@@ -184,24 +228,38 @@ public class ViewBookingsFrame extends JFrame {
             return;
         }
         int available = CampusDataStore.remainingSeats(selectedTrip)
-                + (booking.trip == selectedTrip || booking.returnTrip == selectedTrip ? booking.seats : 0);
+                + (sameGroup(booking.trip, selectedTrip) || sameGroup(booking.returnTrip, selectedTrip)
+                ? booking.seats : 0);
         if (seatCount > available) {
             UITheme.showError(this, "Only " + available + " seat(s) remain on the selected departure.");
             return;
         }
-        if (roundTrip.isSelected() && selectedReturn == null) {
-            UITheme.showError(this, "Choose a return departure on the reverse route.");
+        int largestOutbound = CampusDataStore.largestAvailableBusCapacity(selectedTrip)
+                + (sameGroup(booking.trip, selectedTrip) ? booking.seats : 0);
+        if (seatCount > largestOutbound) {
+            UITheme.showError(this, "The booking must fit on one bus. Choose fewer seats or another trip.");
+            return;
+        }
+        if (roundTrip.isSelected() && selectedReturn == null
+                && !CampusDataStore.TripItem.RETURN.equals(selectedTrip.tripType)) {
+            UITheme.showError(this, "Choose a trip scheduled to return on the same bus.");
             return;
         }
         int returnAvailable = selectedReturn == null ? Integer.MAX_VALUE : CampusDataStore.remainingSeats(selectedReturn)
-                + (booking.returnTrip == selectedReturn || booking.trip == selectedReturn ? booking.seats : 0);
+                + (sameGroup(booking.returnTrip, selectedReturn) || sameGroup(booking.trip, selectedReturn)
+                ? booking.seats : 0);
         if (seatCount > returnAvailable) {
             UITheme.showError(this, "The return trip does not have enough seats remaining.");
             return;
         }
+        if (selectedReturn != null && seatCount > CampusDataStore.largestAvailableBusCapacity(selectedReturn)
+                + (sameGroup(booking.returnTrip, selectedReturn) ? booking.seats : 0)) {
+            UITheme.showError(this, "The return booking must fit on one bus. Choose fewer seats or another return trip.");
+            return;
+        }
         if (!CampusController.updateBooking(booking, passenger.getText().trim(), (String) role.getSelectedItem(),
                 selectedTrip, selectedReturn, seatCount, roundTrip.isSelected())) {
-            UITheme.showError(this, "The selected trip is no longer accepting bookings.");
+            showControllerError("The selected trip is no longer accepting bookings.");
             return;
         }
         refreshTable();
@@ -214,7 +272,10 @@ public class ViewBookingsFrame extends JFrame {
             return;
         }
         if (!UITheme.showConfirm(this, "Delete the booking for " + booking.passengerName + "?")) return;
-        CampusController.deleteBooking(booking);
+        if (!CampusController.deleteBooking(booking)) {
+            showControllerError("The booking could not be deleted.");
+            return;
+        }
         refreshTable();
     }
 
@@ -226,9 +287,36 @@ public class ViewBookingsFrame extends JFrame {
         panel.add(field, gc);
     }
 
+    private static boolean sameGroup(CampusDataStore.TripItem first, CampusDataStore.TripItem second) {
+        return first != null && second != null && first.groupId.equals(second.groupId);
+    }
+
+    private static String busReturnTime(CampusDataStore.BookingItem booking) {
+        if (booking.returnTrip != null) return booking.returnTrip.departureTime.toString();
+        if (booking.trip != null && CampusDataStore.TripItem.RETURN.equals(booking.trip.tripType)) {
+            return booking.trip.returnTime.toString();
+        }
+        return "—";
+    }
+
+    private static void selectGroup(JComboBox<CampusDataStore.TripItem> combo,
+                                    CampusDataStore.TripItem assignment) {
+        if (assignment == null) return;
+        for (int i = 0; i < combo.getItemCount(); i++) {
+            if (combo.getItemAt(i).groupId.equals(assignment.groupId)) {
+                combo.setSelectedIndex(i);
+                return;
+            }
+        }
+    }
+
     private void goHome() {
-        new Welcome().setVisible(true);
-        dispose();
+        WindowNavigation.open(this, new Welcome());
+    }
+
+    private void showControllerError(String fallback) {
+        String error = CampusController.persistenceError();
+        UITheme.showError(this, error == null ? fallback : error);
     }
 
     @FunctionalInterface
