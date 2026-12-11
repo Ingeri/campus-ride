@@ -95,7 +95,7 @@ public final class Database implements CampusRepository {
                     booking.trip = trip;
                     long returnId = rs.getLong("return_trip_id");
                     if (!rs.wasNull()) booking.returnTrip = tripItems.get(returnId);
-                    booking.roundTrip = booking.returnTrip != null;
+                    booking.roundTrip = rs.getBoolean("round_trip");
                     CampusDataStore.bookings.add(booking);
                 }
             }
@@ -176,7 +176,7 @@ public final class Database implements CampusRepository {
                     Long returnTripId = tripIds.get(booking.returnTrip);
                     if (returnTripId == null) p.setNull(2, java.sql.Types.BIGINT); else p.setLong(2, returnTripId);
                     p.setString(3, booking.passengerName); p.setString(4, booking.passengerRole);
-                    p.setInt(5, booking.seats); p.setBoolean(6, returnTripId != null); p.setDouble(7, booking.totalFare); p.addBatch();
+                    p.setInt(5, booking.seats); p.setBoolean(6, booking.roundTrip); p.setDouble(7, booking.totalFare); p.addBatch();
                 }
                 p.executeBatch();
             }

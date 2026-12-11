@@ -71,18 +71,20 @@ public class TripsFrame extends JFrame {
         actions.setOpaque(false);
         var schedule = UITheme.button("Schedule");
         schedule.setText("Schedule Trip");
+        var editTimes = UITheme.secondaryButton("Edit Trip Times");
         var advance = UITheme.secondaryButton("Advance");
         schedule.setToolTipText("Schedule trip");
         advance.setToolTipText("Advance trip status");
         var cancel = UITheme.dangerButton("Cancel Trip");
         var home = UITheme.secondaryButton("Home");
         schedule.addActionListener(event -> scheduleTrip());
+        editTimes.addActionListener(event -> editTripTimes());
         advance.addActionListener(event -> advanceStatus());
         cancel.addActionListener(event -> cancelTrip());
         home.addActionListener(event -> goHome());
         typeFilter.addActionListener(event -> applyFilters());
         statusFilter.addActionListener(event -> applyFilters());
-        actions.add(schedule); actions.add(advance); actions.add(cancel); actions.add(home);
+        actions.add(schedule); actions.add(editTimes); actions.add(advance); actions.add(cancel); actions.add(home);
         add(actions, BorderLayout.SOUTH);
         refresh();
         Timer refreshTimer = new Timer(30_000, event -> refresh());
@@ -233,6 +235,45 @@ public class TripsFrame extends JFrame {
                 .toList();
         if (!CampusController.addTrips(assignments)) {
             showControllerError("A selected bus or driver is unavailable during this trip, or an assignment is inactive.");
+            return;
+        }
+        refresh();
+    }
+
+    private void editTripTimes() {
+        CampusDataStore.TripItem trip = selectedTrip();
+        if (trip == null) {
+            UITheme.showError(this, "Select a trip first.");
+            return;
+        }
+        JTextField departure = UITheme.textField();
+        departure.setText(trip.departureTime.format(INPUT_TIME));
+        JTextField arrival = UITheme.textField();
+        arrival.setText(trip.endTime.format(INPUT_TIME));
+        JTextField busAvailable = UITheme.textField();
+        busAvailable.setText(trip.returnTime.format(INPUT_TIME));
+        JPanel form = new JPanel(new GridLayout(0, 2, 10, 10));
+        form.add(UITheme.label("Start (yyyy-MM-dd HH:mm)")); form.add(departure);
+        form.add(UITheme.label("Estimated arrival (yyyy-MM-dd HH:mm)")); form.add(arrival);
+        form.add(UITheme.label("Bus return / available (yyyy-MM-dd HH:mm)")); form.add(busAvailable);
+        int result = JOptionPane.showConfirmDialog(this, form, "Edit trip times",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result != JOptionPane.OK_OPTION) return;
+
+        LocalDateTime startTime;
+        LocalDateTime endTime;
+        LocalDateTime returnTime;
+        try {
+            startTime = LocalDateTime.parse(departure.getText().trim(), INPUT_TIME);
+            endTime = LocalDateTime.parse(arrival.getText().trim(), INPUT_TIME);
+            returnTime = LocalDateTime.parse(busAvailable.getText().trim(), INPUT_TIME);
+        } catch (DateTimeParseException exception) {
+            UITheme.showError(this, "Enter all trip times using yyyy-MM-dd HH:mm.");
+            return;
+        }
+        if (!CampusController.updateTripTimes(trip, startTime, endTime, returnTime)) {
+            showControllerError("Only scheduled or boarding trips can be edited. Use a future start, arrival after start, "
+                    + "and bus return after arrival; the buses and drivers must remain available.");
             return;
         }
         refresh();

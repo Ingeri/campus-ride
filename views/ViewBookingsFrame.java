@@ -23,14 +23,14 @@ import javax.swing.table.TableRowSorter;
 
 public class ViewBookingsFrame extends JFrame {
     private final DefaultTableModel model = new DefaultTableModel(
-            new Object[]{"Passenger", "Role", "Route", "Departure", "Return departure", "Bus", "Seats", "Trip Type", "Total Fare (RWF)"}, 0) {
+            new Object[]{"Passenger", "Role", "Route", "Departure", "Bus return time", "Bus", "Seats", "Trip Type", "Total Fare (RWF)"}, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
     private final JTable table = new JTable(model);
     private final TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(model);
     private final JTextField search = UITheme.textField();
     private final JComboBox<String> category = new JComboBox<>(new String[]{
-            "All fields", "Passenger", "Role", "Route", "Departure", "Return departure", "Bus", "Trip type"});
+            "All fields", "Passenger", "Role", "Route", "Departure", "Bus return time", "Bus", "Trip type"});
 
     public ViewBookingsFrame() {
         setTitle("View Bookings");
@@ -86,7 +86,7 @@ public class ViewBookingsFrame extends JFrame {
         for (CampusDataStore.BookingItem booking : CampusDataStore.bookings) {
             model.addRow(new Object[]{booking.passengerName, booking.passengerRole, booking.routeSummary,
                     booking.trip == null ? "" : booking.trip.departureTime.toString(),
-                    booking.returnTrip == null ? "—" : booking.returnTrip.departureTime.toString(),
+                    busReturnTime(booking),
                     booking.busPlate, booking.seats,
                     booking.roundTrip ? "Round Trip" : "One-Way",
                     (int) booking.totalFare});
@@ -135,23 +135,55 @@ public class ViewBookingsFrame extends JFrame {
         UITheme.styleCombo(trip);
         JComboBox<CampusDataStore.TripItem> returnTrip = new JComboBox<>();
         UITheme.styleCombo(returnTrip);
+        javax.swing.JLabel returnInfo = UITheme.label("");
+        javax.swing.JLabel returnInfoLabel = UITheme.label("Return details");
+        javax.swing.JLabel legacyReturnLabel = UITheme.label("Existing return departure");
         JTextField seats = UITheme.textField();
         seats.setText(String.valueOf(booking.seats));
         javax.swing.JCheckBox roundTrip = UITheme.checkBox("Round trip");
         roundTrip.setSelected(booking.roundTrip);
+        boolean hasLegacyReturn = booking.returnTrip != null;
         Runnable refreshReturns = () -> {
+            CampusDataStore.TripItem outbound = (CampusDataStore.TripItem) trip.getSelectedItem();
+            boolean sameBusReturn = outbound != null
+                    && CampusDataStore.TripItem.RETURN.equals(outbound.tripType);
+            boolean preserveLegacyReturn = hasLegacyReturn && sameGroup(booking.trip, outbound)
+                    && !sameBusReturn;
+            roundTrip.setEnabled(sameBusReturn || preserveLegacyReturn);
+            if (!roundTrip.isEnabled()) roundTrip.setSelected(false);
+            boolean showLegacyReturn = roundTrip.isSelected() && preserveLegacyReturn;
+            returnTrip.setVisible(showLegacyReturn);
+            legacyReturnLabel.setVisible(showLegacyReturn);
+            returnInfo.setVisible(roundTrip.isSelected());
+            returnInfoLabel.setVisible(roundTrip.isSelected());
+            if (roundTrip.isSelected() && sameBusReturn) {
+                returnInfo.setText("Same bus returns at "
+                        + outbound.returnTime.format(java.time.format.DateTimeFormatter.ofPattern("EEE, dd MMM yyyy 'at' HH:mm")));
+            } else if (showLegacyReturn) {
+                returnInfo.setText("Existing reverse-route departure");
+            } else {
+                returnInfo.setText("");
+            }
             Object previous = returnTrip.getSelectedItem();
             returnTrip.removeAllItems();
-            CampusDataStore.TripItem outbound = (CampusDataStore.TripItem) trip.getSelectedItem();
-            if (roundTrip.isSelected() && outbound != null) {
+            if (showLegacyReturn && outbound != null) {
                 for (var option : CampusDataStore.possibleReturnTrips(outbound)) returnTrip.addItem(option);
+                boolean containsExistingReturn = booking.returnTrip != null;
+                for (int i = 0; containsExistingReturn && i < returnTrip.getItemCount(); i++) {
+                    if (returnTrip.getItemAt(i).groupId.equals(booking.returnTrip.groupId)) {
+                        containsExistingReturn = false;
+                    }
+                }
+                if (containsExistingReturn) {
+                    returnTrip.addItem(booking.returnTrip);
+                }
                 if (previous instanceof CampusDataStore.TripItem old) {
                     for (int i = 0; i < returnTrip.getItemCount(); i++) {
                         if (returnTrip.getItemAt(i).groupId.equals(old.groupId)) returnTrip.setSelectedIndex(i);
                     }
                 }
             }
-            returnTrip.setEnabled(roundTrip.isSelected());
+            returnTrip.setEnabled(showLegacyReturn);
         };
         trip.addActionListener(event -> refreshReturns.run());
         roundTrip.addActionListener(event -> refreshReturns.run());
@@ -164,9 +196,18 @@ public class ViewBookingsFrame extends JFrame {
         addDialogRow(form, gc, 0, "Passenger", passenger);
         addDialogRow(form, gc, 1, "Role", role);
         addDialogRow(form, gc, 2, "Departure", trip);
-        addDialogRow(form, gc, 3, "Return departure", returnTrip);
-        addDialogRow(form, gc, 4, "Seats", seats);
-        gc.gridy = 5;
+        gc.gridy = 3;
+        gc.gridx = 0;
+        form.add(returnInfoLabel, gc);
+        gc.gridx = 1;
+        form.add(returnInfo, gc);
+        gc.gridy = 4;
+        gc.gridx = 0;
+        form.add(legacyReturnLabel, gc);
+        gc.gridx = 1;
+        form.add(returnTrip, gc);
+        addDialogRow(form, gc, 5, "Seats", seats);
+        gc.gridy = 6;
         gc.gridx = 1;
         form.add(roundTrip, gc);
         int choice = javax.swing.JOptionPane.showConfirmDialog(this, form, "Edit booking",
@@ -174,6 +215,7 @@ public class ViewBookingsFrame extends JFrame {
         if (choice != javax.swing.JOptionPane.OK_OPTION) return;
         CampusDataStore.TripItem selectedTrip = (CampusDataStore.TripItem) trip.getSelectedItem();
         CampusDataStore.TripItem selectedReturn = roundTrip.isSelected()
+                && !CampusDataStore.TripItem.RETURN.equals(selectedTrip == null ? null : selectedTrip.tripType)
                 ? (CampusDataStore.TripItem) returnTrip.getSelectedItem() : null;
         int seatCount;
         try {
@@ -198,8 +240,9 @@ public class ViewBookingsFrame extends JFrame {
             UITheme.showError(this, "The booking must fit on one bus. Choose fewer seats or another trip.");
             return;
         }
-        if (roundTrip.isSelected() && selectedReturn == null) {
-            UITheme.showError(this, "Choose a return departure on the reverse route.");
+        if (roundTrip.isSelected() && selectedReturn == null
+                && !CampusDataStore.TripItem.RETURN.equals(selectedTrip.tripType)) {
+            UITheme.showError(this, "Choose a trip scheduled to return on the same bus.");
             return;
         }
         int returnAvailable = selectedReturn == null ? Integer.MAX_VALUE : CampusDataStore.remainingSeats(selectedReturn)
@@ -246,6 +289,14 @@ public class ViewBookingsFrame extends JFrame {
 
     private static boolean sameGroup(CampusDataStore.TripItem first, CampusDataStore.TripItem second) {
         return first != null && second != null && first.groupId.equals(second.groupId);
+    }
+
+    private static String busReturnTime(CampusDataStore.BookingItem booking) {
+        if (booking.returnTrip != null) return booking.returnTrip.departureTime.toString();
+        if (booking.trip != null && CampusDataStore.TripItem.RETURN.equals(booking.trip.tripType)) {
+            return booking.trip.returnTime.toString();
+        }
+        return "—";
     }
 
     private static void selectGroup(JComboBox<CampusDataStore.TripItem> combo,

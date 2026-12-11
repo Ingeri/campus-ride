@@ -246,10 +246,16 @@ public final class CampusDataStore {
                 && remainingSeats(trip) > 0).toList();
     }
 
-    public static double bookingFare(TripItem outbound, TripItem returnTrip, int seats, String role) {
+    public static double bookingFare(TripItem outbound, TripItem returnTrip, int seats, String role,
+                                     boolean roundTrip) {
         double fare = routeFare(outbound.routeSummary);
         if (returnTrip != null) fare += routeFare(returnTrip.routeSummary);
+        else if (roundTrip && TripItem.RETURN.equals(outbound.tripType)) fare += routeFare(outbound.routeSummary);
         return fare * seats * discountMultiplier(role);
+    }
+
+    public static double bookingFare(TripItem outbound, TripItem returnTrip, int seats, String role) {
+        return bookingFare(outbound, returnTrip, seats, role, returnTrip != null);
     }
 
     public static int tripCount(String busPlate) {

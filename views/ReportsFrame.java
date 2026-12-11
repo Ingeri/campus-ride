@@ -155,7 +155,9 @@ public class ReportsFrame extends JFrame {
                 boolean outbound = booking.trip != null && booking.trip.groupId.equals(trip.groupId);
                 boolean returning = booking.returnTrip != null && booking.returnTrip.groupId.equals(trip.groupId);
                 if (outbound || returning) {
-                    String direction = returning ? "return" : "outbound";
+                    String direction = returning ? "return"
+                            : booking.roundTrip && CampusDataStore.TripItem.RETURN.equals(trip.tripType)
+                            ? "round trip; same bus returns at " + trip.returnTime.format(time) : "outbound";
                     passengers.add(booking.passengerName + " (" + booking.passengerRole + "), "
                             + booking.seats + " seat(s), bus " + booking.busPlate + ", " + direction);
                 }

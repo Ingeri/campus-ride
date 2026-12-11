@@ -23,7 +23,7 @@ Each trip is one scheduled run of a route and can include multiple buses. Each b
 | `drivers` | Name, unique license, phone, and active status | A driver can be assigned to at most one bus at a time. |
 | `buses` | Plate, capacity, fleet status, current route, and optional driver | A bus has many trips; its current driver is unique. |
 | `trips` | A trip-to-bus assignment, including route, bus, driver, one-way/return type, start, estimated arrival, return/bus-ready time, and status | Rows with the same trip group are one scheduled run; each bus has its own capacity. Default arrival is one hour after start, and bus-ready time defaults to 30 minutes after arrival. |
-| `bookings` | Passenger, seats, fare, and outbound trip | Optional `return_trip_id` links a second departure for round trips. |
+| `bookings` | Passenger, seats, fare, and outbound trip | Round trips use the same bus on a `RETURN` trip; `return_trip_id` remains for older bookings linked to a separate departure. |
 
 `trip_seat_availability` calculates capacity, seats sold, and seats remaining for every trip. `route_fleet_summary` lists all buses assigned to each route.
 
@@ -37,11 +37,11 @@ Each screen is a Swing `JFrame` (a desktop window). The home screen opens one se
 | **Add Route** (`AddRouteForm`)           | Create a route with start, destination, and positive base fare. Optionally assign a bus, or use **Change existing assignment** and **Apply Assignment** to move a bus to an existing route. |
 | **Add Bus** (`AddBusForm`)               | Add a bus with a unique plate, one available driver, seat capacity, and optional route assignment.                                                                                           |
 | **Drivers** (`DriversFrame`)             | Register and edit driver details, see their assigned bus, and activate or deactivate drivers. A driver cannot be deactivated while they have an upcoming trip.                      |
-| **Trips & Dispatch** (`TripsFrame`)      | Choose an existing route or add a new route while scheduling. Select one or more buses, review start/arrival/bus-ready times, filter by type/status, and advance dispatch status. Trips complete automatically at estimated arrival. |
-| **Add Booking** (`AddBookingForm`)       | Choose a scheduled trip and seat count. The app automatically assigns a bus with enough available seats and shows that bus on the booking.                                                   |
+| **Trips & Dispatch** (`TripsFrame`)      | Choose an existing route or add a new route while scheduling. Select one or more buses, edit times for scheduled trips, filter by type/status, and advance dispatch status. Trips complete automatically at estimated arrival. |
+| **Add Booking** (`AddBookingForm`)       | Choose a scheduled trip and seat count. Round-trip bookings use the same bus on a `RETURN` trip and show its return time; the app automatically assigns a bus with enough available seats. |
 | **View Routes** (`ViewRoutesFrame`)      | Search routes and see all buses assigned to each route. Routes with trip history are protected from deletion.                                                                              |
 | **View Buses** (`ViewBusesFrame`)        | Review driver, route, capacity, completed trip count, sold seats, and fleet status. Historical buses are kept by marking them inactive.                                                     |
-| **View Bookings** (`ViewBookingsFrame`)  | Search/filter bookings, including their departure, and edit or delete them.                                                                                                                 |
+| **View Bookings** (`ViewBookingsFrame`)  | Search/filter bookings, including departure and bus return times, and edit or delete them.                                                                                                    |
 | **Reports & Analytics** (`ReportsFrame`) | View revenue, seats sold, booking count, route/role income, bus performance, and a trip details table listing schedules, buses/drivers, passengers, seats, and remaining capacity. Use **Refresh** to recalculate. |
 
 The list screens place a search field and category selector above a table, with actions below it. Forms use labeled fields and action buttons at the bottom. Maximizing a screen carries the maximized state to the next screen. The shared `UITheme` class provides the colors, fonts, buttons, tables, and messages used across windows.
@@ -50,10 +50,11 @@ The list screens place a search field and category selector above a table, with 
 
 - Base fare is stored per route in RWF.
 - Student bookings receive 20% off, Lecturers 15% off, Staff 10% off, and Visitor / Standard bookings no discount.
-- Round-trip bookings select a separate scheduled departure on the reverse route. Add the reverse route and schedule a return departure first. Seats are reserved on both trips, and fare is the sum of the two route fares times seats and the role discount.
+- Round-trip bookings are available on a `RETURN` trip. The same bus returns at the trip's displayed return time, so no second departure is needed; seats are reserved on that bus and the fare includes both legs. Older bookings may still reference a separate reverse-route departure.
 - Seat count must be positive and cannot exceed the remaining capacity of the selected trip.
 - Seat availability is per departure. Seats booked on a different trip with the same bus do not reduce this trip's capacity.
 - A bus and driver cannot be assigned to overlapping trips. The bus remains reserved until its bus-ready time, including the 30-minute default turnaround after arrival.
+- Scheduled or boarding trip times can be edited as a group; edits are rejected if the new times overlap another trip for any assigned bus or driver.
 - Trip statuses are **Scheduled** (waiting to start), **Boarding** (accepting passengers), **On the way** (departed), **Completed** (estimated arrival reached), and **Cancelled** (will not run).
 - Route names and bus plate numbers must be unique. Fare and capacity must be positive.
 

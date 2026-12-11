@@ -234,17 +234,39 @@ public final class CampusController {
         return saveChanges();
     }
 
+    public static synchronized boolean updateTripTimes(CampusDataStore.TripItem trip, LocalDateTime departureTime,
+                                                        LocalDateTime endTime, LocalDateTime returnTime) {
+        if (!ensureDatabase() || !completeDueTrips() || trip == null
+                || !("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status))
+                || departureTime == null || endTime == null || returnTime == null
+                || !departureTime.isAfter(LocalDateTime.now())
+                || !endTime.isAfter(departureTime) || !returnTime.isAfter(endTime)) return false;
+
+        List<CampusDataStore.TripItem> assignments = CampusDataStore.assignedBuses(trip);
+        if (assignments.isEmpty()) return false;
+        for (CampusDataStore.TripItem assignment : assignments) {
+            boolean conflict = CampusDataStore.trips.stream()
+                    .filter(existing -> !existing.groupId.equals(trip.groupId))
+                    .anyMatch(existing -> (existing.busPlate.equals(assignment.busPlate)
+                            || existing.driverName.equals(assignment.driverName))
+                            && tripsOverlap(existing, departureTime, returnTime));
+            if (conflict) return false;
+        }
+        assignments.forEach(assignment -> {
+            assignment.departureTime = departureTime;
+            assignment.endTime = endTime;
+            assignment.returnTime = returnTime;
+        });
+        return saveChanges();
+    }
+
     public static synchronized boolean addBooking(CampusDataStore.BookingItem booking) {
         if (!ensureDatabase()) return false;
         if (!completeDueTrips()) return false;
         CampusDataStore.TripItem outboundGroup = booking.trip;
         CampusDataStore.TripItem returnGroup = booking.returnTrip;
         if (!canBookOnGroup(outboundGroup) || booking.seats <= 0
-                || booking.roundTrip != (returnGroup != null)
-                || returnGroup != null && (!canBookOnGroup(returnGroup)
-                || returnGroup.groupId.equals(outboundGroup.groupId)
-                || !CampusDataStore.possibleReturnTrips(outboundGroup).stream()
-                .anyMatch(item -> item.groupId.equals(returnGroup.groupId)))) return false;
+                || !validReturnSelection(outboundGroup, returnGroup, booking.roundTrip)) return false;
         CampusDataStore.TripItem outboundAssignment = findAvailableAssignment(outboundGroup, booking.seats, null);
         CampusDataStore.TripItem returnAssignment = returnGroup == null ? null
                 : findAvailableAssignment(returnGroup, booking.seats, null);
@@ -253,7 +275,7 @@ public final class CampusController {
         booking.returnTrip = returnAssignment;
         booking.busPlate = outboundAssignment.busPlate;
         booking.totalFare = CampusDataStore.bookingFare(outboundAssignment, returnAssignment,
-                booking.seats, booking.passengerRole);
+                booking.seats, booking.passengerRole, booking.roundTrip);
         CampusDataStore.bookings.add(booking);
         return saveChanges();
     }
@@ -290,7 +312,7 @@ public final class CampusController {
                 booking.routeSummary = booking.trip.routeSummary;
                 booking.busPlate = booking.trip.busPlate;
                 booking.totalFare = CampusDataStore.bookingFare(booking.trip, booking.returnTrip,
-                        booking.seats, booking.passengerRole);
+                        booking.seats, booking.passengerRole, booking.roundTrip);
             }
         }
         return saveChanges();
@@ -356,11 +378,7 @@ public final class CampusController {
                                                       int seats, boolean roundTrip) {
         if (!ensureDatabase()) return false;
         if (trip == null) return false;
-        if (seats <= 0 || !canBookOnGroup(trip)
-                || roundTrip != (returnTrip != null) || returnTrip != null
-                && (!canBookOnGroup(returnTrip) || returnTrip.groupId.equals(trip.groupId)
-                || !CampusDataStore.possibleReturnTrips(trip).stream()
-                .anyMatch(item -> item.groupId.equals(returnTrip.groupId)))) return false;
+        if (seats <= 0 || !canBookOnGroup(trip) || !validReturnSelection(trip, returnTrip, roundTrip)) return false;
         CampusDataStore.TripItem newOutbound = findAvailableAssignment(trip, seats, booking);
         CampusDataStore.TripItem newReturn = returnTrip == null ? null
                 : findAvailableAssignment(returnTrip, seats, booking);
@@ -373,7 +391,7 @@ public final class CampusController {
         booking.busPlate = newOutbound.busPlate;
         booking.seats = seats;
         booking.roundTrip = roundTrip;
-        booking.totalFare = CampusDataStore.bookingFare(newOutbound, newReturn, seats, role);
+        booking.totalFare = CampusDataStore.bookingFare(newOutbound, newReturn, seats, role, roundTrip);
         return saveChanges();
     }
 
@@ -407,6 +425,16 @@ public final class CampusController {
     private static boolean canBookOnGroup(CampusDataStore.TripItem trip) {
         return trip != null && ("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status))
                 && trip.departureTime.isAfter(LocalDateTime.now());
+    }
+
+    private static boolean validReturnSelection(CampusDataStore.TripItem outbound,
+                                                CampusDataStore.TripItem returnTrip,
+                                                boolean roundTrip) {
+        if (!roundTrip) return returnTrip == null;
+        if (returnTrip == null) return CampusDataStore.TripItem.RETURN.equals(outbound.tripType);
+        return canBookOnGroup(returnTrip) && !returnTrip.groupId.equals(outbound.groupId)
+                && CampusDataStore.possibleReturnTrips(outbound).stream()
+                .anyMatch(item -> item.groupId.equals(returnTrip.groupId));
     }
 
     private static CampusDataStore.TripItem findAvailableAssignment(CampusDataStore.TripItem group,
