@@ -81,25 +81,42 @@ public final class CampusDataStore {
     }
 
     public static final class TripItem {
+        public static final String ONE_WAY = "ONE_WAY";
+        public static final String RETURN = "RETURN";
+
         public int id;
         public String routeSummary;
         public String busPlate;
         public String driverName;
         public LocalDateTime departureTime;
+        public LocalDateTime endTime;
+        public LocalDateTime returnTime;
+        public String tripType;
         public String status;
 
         public TripItem(int id, String routeSummary, String busPlate, String driverName,
                         LocalDateTime departureTime, String status) {
+            this(id, routeSummary, busPlate, driverName, departureTime,
+                    departureTime.plusHours(1), departureTime.plusMinutes(90), ONE_WAY, status);
+        }
+
+        public TripItem(int id, String routeSummary, String busPlate, String driverName,
+                        LocalDateTime departureTime, LocalDateTime endTime, LocalDateTime returnTime,
+                        String tripType, String status) {
             this.id = id;
             this.routeSummary = routeSummary;
             this.busPlate = busPlate;
             this.driverName = driverName;
             this.departureTime = departureTime;
+            this.endTime = endTime;
+            this.returnTime = returnTime;
+            this.tripType = tripType;
             this.status = status;
         }
 
         @Override public String toString() {
-            return departureTime.format(DateTimeFormatter.ofPattern("EEE, dd MMM · HH:mm")) + " | "
+            return departureTime.format(DateTimeFormatter.ofPattern("EEE, dd MMM · HH:mm")) + "–"
+                    + endTime.format(DateTimeFormatter.ofPattern("HH:mm")) + " | "
                     + routeSummary + " | " + busPlate + " | " + driverName;
         }
     }

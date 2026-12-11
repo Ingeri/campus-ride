@@ -63,7 +63,8 @@ public final class Database implements CampusRepository {
                 }
             }
             try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery(
-                    "SELECT t.id, t.route_id, t.bus_id, t.driver_id, t.departure_at, t.status "
+                    "SELECT t.id, t.route_id, t.bus_id, t.driver_id, t.trip_type, "
+                            + "t.departure_at, t.end_at, t.return_at, t.status "
                             + "FROM trips t ORDER BY t.departure_at")) {
                 while (rs.next()) {
                     String route = routeNames.get(rs.getInt("route_id"));
@@ -71,7 +72,10 @@ public final class Database implements CampusRepository {
                     String driver = driverNames.get(rs.getInt("driver_id"));
                     if (route == null || plate == null || driver == null) continue;
                     var trip = new CampusDataStore.TripItem(rs.getInt("id"), route, plate, driver,
-                            rs.getTimestamp("departure_at").toLocalDateTime(), rs.getString("status"));
+                            rs.getTimestamp("departure_at").toLocalDateTime(),
+                            rs.getTimestamp("end_at").toLocalDateTime(),
+                            rs.getTimestamp("return_at").toLocalDateTime(),
+                            rs.getString("trip_type"), rs.getString("status"));
                     CampusDataStore.trips.add(trip);
                     tripItems.put(rs.getLong("id"), trip);
                     if ("COMPLETED".equals(trip.status)) {
@@ -153,14 +157,19 @@ public final class Database implements CampusRepository {
             }
             Map<CampusDataStore.TripItem, Long> tripIds = new HashMap<>();
             try (PreparedStatement p = c.prepareStatement(
-                    "INSERT INTO trips(route_id,bus_id,driver_id,departure_at,status) VALUES(?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
+                    "INSERT INTO trips(route_id,bus_id,driver_id,trip_type,departure_at,end_at,return_at,status) "
+                            + "VALUES(?,?,?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
                 for (var trip : CampusDataStore.trips) {
                     Integer routeId = routeIds.get(trip.routeSummary);
                     Integer busId = busIds.get(trip.busPlate);
                     Integer driverId = driverIds.get(trip.driverName);
                     if (routeId == null || busId == null || driverId == null) continue;
                     p.setInt(1, routeId); p.setInt(2, busId); p.setInt(3, driverId);
-                    p.setTimestamp(4, Timestamp.valueOf(trip.departureTime)); p.setString(5, trip.status); p.executeUpdate();
+                    p.setString(4, trip.tripType);
+                    p.setTimestamp(5, Timestamp.valueOf(trip.departureTime));
+                    p.setTimestamp(6, Timestamp.valueOf(trip.endTime));
+                    p.setTimestamp(7, Timestamp.valueOf(trip.returnTime));
+                    p.setString(8, trip.status); p.executeUpdate();
                     try (ResultSet keys = p.getGeneratedKeys()) { keys.next(); tripIds.put(trip, keys.getLong(1)); }
                 }
             }

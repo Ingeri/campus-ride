@@ -47,7 +47,10 @@ CREATE TABLE trips (
   route_id INT UNSIGNED NOT NULL,
   bus_id INT UNSIGNED NOT NULL,
   driver_id INT UNSIGNED NOT NULL,
+  trip_type ENUM('ONE_WAY','RETURN') NOT NULL DEFAULT 'ONE_WAY',
   departure_at DATETIME NOT NULL,
+  end_at DATETIME NOT NULL,
+  return_at DATETIME NOT NULL,
   status ENUM('SCHEDULED','BOARDING','DEPARTED','COMPLETED','CANCELLED') NOT NULL DEFAULT 'SCHEDULED',
   CONSTRAINT fk_trip_route FOREIGN KEY (route_id) REFERENCES routes(id)
     ON UPDATE CASCADE ON DELETE RESTRICT,
@@ -89,9 +92,12 @@ CROSS JOIN (SELECT 0 d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 
 CROSS JOIN (SELECT 0 d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
             UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) units;
 
-INSERT INTO trips(route_id, bus_id, driver_id, departure_at, status)
+INSERT INTO trips(route_id, bus_id, driver_id, departure_at, end_at, return_at, status)
 SELECT history.route_id, history.bus_id, history.driver_id,
-       DATE_SUB(TIMESTAMP(CURDATE(), '08:00:00'), INTERVAL history.history_order DAY), 'COMPLETED'
+       DATE_SUB(TIMESTAMP(CURDATE(), '08:00:00'), INTERVAL history.history_order DAY),
+       DATE_ADD(DATE_SUB(TIMESTAMP(CURDATE(), '08:00:00'), INTERVAL history.history_order DAY), INTERVAL 1 HOUR),
+       DATE_ADD(DATE_SUB(TIMESTAMP(CURDATE(), '08:00:00'), INTERVAL history.history_order DAY), INTERVAL 90 MINUTE),
+       'COMPLETED'
 FROM (
   SELECT legacy.bus_id, legacy.route_id, legacy.driver_id,
          ROW_NUMBER() OVER (PARTITION BY legacy.driver_id ORDER BY legacy.plate_number, legacy.n) AS history_order
@@ -109,10 +115,14 @@ FROM (
 ) history
 WHERE history.route_id IS NOT NULL;
 
-INSERT INTO trips(route_id, bus_id, driver_id, departure_at, status)
+INSERT INTO trips(route_id, bus_id, driver_id, departure_at, end_at, return_at, status)
 SELECT numbered.route_id, numbered.bus_id, numbered.driver_id,
        DATE_ADD(TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '08:00:00'),
                 INTERVAL ((numbered.departure_number - 1) * 3) HOUR),
+       DATE_ADD(DATE_ADD(TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '08:00:00'),
+                         INTERVAL ((numbered.departure_number - 1) * 3) HOUR), INTERVAL 1 HOUR),
+       DATE_ADD(DATE_ADD(TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '08:00:00'),
+                         INTERVAL ((numbered.departure_number - 1) * 3) HOUR), INTERVAL 90 MINUTE),
        'SCHEDULED'
 FROM (
   SELECT assignments.bus_id, assignments.route_id, assignments.driver_id,

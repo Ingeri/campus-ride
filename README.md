@@ -10,10 +10,10 @@ Typical workflow:
 
 1. Add routes and register drivers.
 2. Add buses and assign each active driver to at most one bus.
-3. Schedule trips with a route, bus, driver, and exact departure time.
+3. Schedule trips with a route, bus, driver, trip type, start, estimated arrival, and bus-ready time.
 4. Take bookings against a specific departure; the screen shows the assigned bus, driver, departure, and remaining seats.
 
-Each route can have multiple buses. A bus has one current route assignment, and every scheduled trip records its route, bus, driver, departure time, and dispatch status.
+Each route can have multiple buses. A bus has one current route assignment. A trip stores its one-way/return type, start time, estimated arrival, and the time it is available for another assignment.
 
 ## Database relationships
 
@@ -22,7 +22,7 @@ Each route can have multiple buses. A bus has one current route assignment, and 
 | `routes` | Origin, destination, and base fare | One route can have many buses and trips. |
 | `drivers` | Name, unique license, phone, and active status | A driver can be assigned to at most one bus at a time. |
 | `buses` | Plate, capacity, fleet status, current route, and optional driver | A bus has many trips; its current driver is unique. |
-| `trips` | Route, bus, assigned driver, departure datetime, and status | This is the scheduled dispatch record. It has a seat capacity from its bus. |
+| `trips` | Route, bus, driver, one-way/return type, start, estimated arrival, return/bus-ready time, and status | The default arrival is one hour after start; the bus-ready time defaults to 30 minutes after arrival. |
 | `bookings` | Passenger, seats, fare, and outbound trip | Optional `return_trip_id` links a second departure for round trips. |
 
 `trip_seat_availability` calculates capacity, seats sold, and seats remaining for every trip. `route_fleet_summary` lists all buses assigned to each route.
@@ -37,7 +37,7 @@ Each screen is a Swing `JFrame` (a desktop window). The home screen opens one se
 | **Add Route** (`AddRouteForm`)           | Create a route with start, destination, and positive base fare. Optionally assign a bus, or use **Change existing assignment** and **Apply Assignment** to move a bus to an existing route. |
 | **Add Bus** (`AddBusForm`)               | Add a bus with a unique plate, one available driver, seat capacity, and optional route assignment.                                                                                           |
 | **Drivers** (`DriversFrame`)             | Register and edit driver details, see their assigned bus, and activate or deactivate drivers. A driver cannot be deactivated while they have an upcoming trip.                      |
-| **Trips & Dispatch** (`TripsFrame`)      | Schedule future departures, review sold and remaining seats, and advance status through Scheduled, Boarding, Departed, and Completed.                                                      |
+| **Trips & Dispatch** (`TripsFrame`)      | Schedule one-way or return trips, review start/arrival/bus-ready times, filter by trip type and status, and advance dispatch status. Trips complete automatically at estimated arrival; buses are schedulable after the turnaround time. |
 | **Add Booking** (`AddBookingForm`)       | Book seats on a specific scheduled departure. Shows the departure time, driver, bus, and remaining seats before confirmation.                                                               |
 | **View Routes** (`ViewRoutesFrame`)      | Search routes and see all buses assigned to each route. Routes with trip history are protected from deletion.                                                                              |
 | **View Buses** (`ViewBusesFrame`)        | Review driver, route, capacity, completed trip count, sold seats, and fleet status. Historical buses are kept by marking them inactive.                                                     |
@@ -53,7 +53,7 @@ The list screens place a search field and category selector above a table, with 
 - Round-trip bookings select a separate scheduled departure on the reverse route. Add the reverse route and schedule a return departure first. Seats are reserved on both trips, and fare is the sum of the two route fares times seats and the role discount.
 - Seat count must be positive and cannot exceed the remaining capacity of the selected trip.
 - Seat availability is per departure. Seats booked on a different trip with the same bus do not reduce this trip's capacity.
-- A driver and bus cannot both be scheduled for two trips with the same departure time. A driver is assigned to one bus at a time.
+- A bus and driver cannot be assigned to overlapping trips. The bus remains reserved until its bus-ready time, including the 30-minute default turnaround after arrival.
 - Route names and bus plate numbers must be unique. Fare and capacity must be positive.
 
 ## How the code is organized
@@ -77,9 +77,10 @@ The code is grouped into MVC folders: `models/` contains the normalized records 
 
 1. Start MySQL and open phpMyAdmin.
 2. For a new installation, import `schema.sql` in phpMyAdmin. It creates the normalized `routes`, `drivers`, `buses`, `trips`, and `bookings` tables plus summary views. The app seeds demonstration rows on first connection to an empty database.
-3. For a database made with the earlier project version, back it up first, then import `migration_v2.sql` once in phpMyAdmin. It renames the old bus and booking tables to `*_legacy`, creates the normalized tables, and carries existing bookings and trip counts forward. Old round trips are retained as historical one-way records because they did not identify a return departure. Do not run the old-schema migration on a new database.
-4. Install Maven if it is not already installed. `pom.xml` declares and downloads MySQL Connector/J as a project dependency, so you do not need to add the driver JAR manually.
-5. Copy `.env.example` to `.env` and edit `.env` with your MySQL login:
+3. For an existing normalized database created with the prior schema, back it up and import `migration_v3.sql` once; it adds trip type, estimated arrival, and bus-ready times to existing trips. Existing trips receive a one-hour duration and a 30-minute turnaround.
+4. For a database made with the earlier project version, back it up first, then import the updated `migration_v2.sql` once. It renames the old bus and booking tables to `*_legacy`, creates normalized tables with trip timing, and carries existing bookings and trip counts forward. Do not run the old-schema migration on a new database.
+5. Install Maven if it is not already installed. `pom.xml` declares and downloads MySQL Connector/J as a project dependency, so you do not need to add the driver JAR manually.
+6. Copy `.env.example` to `.env` and edit `.env` with your MySQL login:
 
 ```sh
 cp .env.example .env
@@ -111,4 +112,4 @@ The `*.class` files produced by compilation are ignored by Git. You can also sta
 - MySQL must be running for data to persist across launches.
 - Reports are displayed in the app; there is no export feature.
 - The sample drivers and trips are demonstration records, not live fleet data.
-- Driver schedule conflicts are checked for matching departure times; trip duration and travel-time overlap are not currently modeled.
+- Trip timing is modeled using estimated arrival and turnaround time; actual route-specific travel durations are not calculated automatically.

@@ -4,12 +4,18 @@ import models.CampusDataStore;
 import models.CampusRepository;
 import models.Database;
 
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import java.time.LocalDateTime;
+
 /** Coordinates application startup and persistence for the Swing views. */
 public final class CampusController {
     private static final CampusRepository repository = new Database();
     private static boolean initialized;
     private static boolean databaseAvailable;
     private static String persistenceError;
+    private static Timer completionMonitor;
 
     private CampusController() { }
 
@@ -20,8 +26,10 @@ public final class CampusController {
         if (!databaseAvailable) {
             persistenceError = "Cannot connect to the Campus Ride database. Check that MySQL is running and "
                     + "CAMPUS_DB_URL, CAMPUS_DB_USER, and CAMPUS_DB_PASSWORD are configured, and that schema.sql "
-                    + "has been imported. Then restart the app.";
+                    + "has been imported. For an existing database, run migration_v3.sql. Then restart the app.";
             System.err.println(persistenceError);
+        } else if (completeDueTrips()) {
+            SwingUtilities.invokeLater(CampusController::startCompletionMonitor);
         }
     }
 
@@ -37,6 +45,45 @@ public final class CampusController {
         }
         persistenceError = null;
         return true;
+    }
+
+    private static synchronized void startCompletionMonitor() {
+        if (completionMonitor != null || !databaseAvailable) return;
+        completionMonitor = new Timer(30_000, event -> {
+            if (!completeDueTrips()) {
+                completionMonitor.stop();
+                completionMonitor = null;
+                JOptionPane.showMessageDialog(null, persistenceError,
+                        "Trip completion could not be saved", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+        completionMonitor.start();
+    }
+
+    public static synchronized boolean completeDueTrips() {
+        if (!ensureDatabase()) return false;
+        LocalDateTime now = LocalDateTime.now();
+        boolean changed = false;
+        for (CampusDataStore.TripItem trip : CampusDataStore.trips) {
+            if (!"COMPLETED".equals(trip.status) && !"CANCELLED".equals(trip.status)
+                    && !trip.endTime.isAfter(now)) {
+                trip.status = "COMPLETED";
+                changed = true;
+            }
+        }
+        if (!changed) return true;
+        for (CampusDataStore.BusItem bus : CampusDataStore.buses) {
+            bus.recordedTrips = CampusDataStore.completedTripCount(bus.plateNumber);
+        }
+        return saveChanges();
+    }
+
+    public static synchronized boolean isTripSlotAvailable(String busPlate, String driverName,
+                                                            LocalDateTime startTime, LocalDateTime returnTime) {
+        return startTime != null && returnTime != null && returnTime.isAfter(startTime)
+                && CampusDataStore.trips.stream().noneMatch(existing ->
+                (existing.busPlate.equals(busPlate) || existing.driverName.equals(driverName))
+                        && tripsOverlap(existing, startTime, returnTime));
     }
 
     public static synchronized boolean addBus(CampusDataStore.BusItem bus) {
@@ -81,9 +128,9 @@ public final class CampusController {
 
     public static synchronized boolean setDriverStatus(CampusDataStore.DriverItem driver, String status) {
         if (!ensureDatabase()) return false;
+        LocalDateTime now = LocalDateTime.now();
         if ("INACTIVE".equals(status) && CampusDataStore.trips.stream().anyMatch(trip ->
-                trip.driverName.equals(driver.fullName) && trip.departureTime.isAfter(java.time.LocalDateTime.now())
-                        && ("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status)))) return false;
+                trip.driverName.equals(driver.fullName) && reservesVehicle(trip, now))) return false;
         driver.status = status;
         return saveChanges();
     }
@@ -99,21 +146,21 @@ public final class CampusController {
 
     public static synchronized boolean addTrip(CampusDataStore.TripItem trip) {
         if (!ensureDatabase()) return false;
+        if (!completeDueTrips()) return false;
+        LocalDateTime now = LocalDateTime.now();
         CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
         if (bus == null || !"ACTIVE".equals(bus.status)) return false;
         CampusDataStore.DriverItem driver = CampusDataStore.drivers.stream()
                 .filter(item -> item.fullName.equals(trip.driverName)).findFirst().orElse(null);
         if (driver == null || !"ACTIVE".equals(driver.status)
-                || trip.departureTime.isBefore(java.time.LocalDateTime.now())) return false;
+                || !trip.departureTime.isAfter(now)
+                || !trip.endTime.isAfter(trip.departureTime)
+                || !trip.returnTime.isAfter(trip.endTime)
+                || !(CampusDataStore.TripItem.ONE_WAY.equals(trip.tripType)
+                || CampusDataStore.TripItem.RETURN.equals(trip.tripType))) return false;
         if ((!"Unassigned".equals(bus.assignedRoute) && !trip.routeSummary.equals(bus.assignedRoute))
                 || !trip.driverName.equals(bus.driverName)) return false;
-        boolean busConflict = CampusDataStore.trips.stream().anyMatch(existing ->
-                existing.busPlate.equals(trip.busPlate) && existing.departureTime.equals(trip.departureTime)
-                        && !"CANCELLED".equals(existing.status));
-        boolean driverConflict = CampusDataStore.trips.stream().anyMatch(existing ->
-                existing.driverName.equals(trip.driverName) && existing.departureTime.equals(trip.departureTime)
-                        && !"CANCELLED".equals(existing.status));
-        if (busConflict || driverConflict) return false;
+        if (!isTripSlotAvailable(trip.busPlate, trip.driverName, trip.departureTime, trip.returnTime)) return false;
         if ("Unassigned".equals(bus.assignedRoute)) bus.assignedRoute = trip.routeSummary;
         CampusDataStore.trips.add(trip);
         return saveChanges();
@@ -121,6 +168,9 @@ public final class CampusController {
 
     public static synchronized boolean updateTripStatus(CampusDataStore.TripItem trip, String status) {
         if (!ensureDatabase()) return false;
+        boolean wasCompleted = "COMPLETED".equals(trip.status);
+        if (!completeDueTrips()) return false;
+        if (!wasCompleted && "COMPLETED".equals(trip.status)) return true;
         String expectedNext = switch (trip.status) {
             case "SCHEDULED" -> "BOARDING";
             case "BOARDING" -> "DEPARTED";
@@ -128,9 +178,11 @@ public final class CampusController {
             default -> "";
         };
         if (!"CANCELLED".equals(status) && !status.equals(expectedNext)) return false;
-        if (("DEPARTED".equals(status) || "COMPLETED".equals(status))
-                && trip.departureTime.isAfter(java.time.LocalDateTime.now())) return false;
+        LocalDateTime now = LocalDateTime.now();
+        if ("DEPARTED".equals(status) && trip.departureTime.isAfter(now)) return false;
+        if ("COMPLETED".equals(status) && trip.endTime.isAfter(now)) return false;
         if ("CANCELLED".equals(status) && CampusDataStore.seatsBooked(trip) > 0) return false;
+        if ("CANCELLED".equals(status) && ("COMPLETED".equals(trip.status) || "CANCELLED".equals(trip.status))) return false;
         trip.status = status;
         if ("COMPLETED".equals(status)) {
             CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
@@ -141,6 +193,7 @@ public final class CampusController {
 
     public static synchronized boolean addBooking(CampusDataStore.BookingItem booking) {
         if (!ensureDatabase()) return false;
+        if (!completeDueTrips()) return false;
         if (booking.trip == null || !("SCHEDULED".equals(booking.trip.status) || "BOARDING".equals(booking.trip.status))) return false;
         CampusDataStore.BusItem bus = CampusDataStore.findBus(booking.trip.busPlate);
         if (bus == null || !"ACTIVE".equals(bus.status)
@@ -214,13 +267,12 @@ public final class CampusController {
     public static synchronized boolean updateBus(CampusDataStore.BusItem bus, String plate, String driver,
                                                   int capacity, String assignedRoute, String status) {
         if (!ensureDatabase()) return false;
-        boolean hasUpcomingTrips = CampusDataStore.trips.stream().anyMatch(trip -> trip.busPlate.equals(bus.plateNumber)
-                && trip.departureTime.isAfter(java.time.LocalDateTime.now())
-                && ("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status)));
+        LocalDateTime now = LocalDateTime.now();
+        boolean hasUpcomingTrips = CampusDataStore.trips.stream().anyMatch(trip ->
+                trip.busPlate.equals(bus.plateNumber) && reservesVehicle(trip, now));
         if (hasUpcomingTrips && (!driver.equals(bus.driverName) || !assignedRoute.equals(bus.assignedRoute))) return false;
         if (!"ACTIVE".equals(status) && CampusDataStore.trips.stream().anyMatch(trip ->
-                trip.busPlate.equals(bus.plateNumber) && trip.departureTime.isAfter(java.time.LocalDateTime.now())
-                        && ("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status)))) return false;
+                trip.busPlate.equals(bus.plateNumber) && reservesVehicle(trip, now))) return false;
         if (!"Unassigned".equals(driver)) {
             boolean driverInUse = CampusDataStore.buses.stream().anyMatch(other -> other != bus && other.driverName.equals(driver));
             boolean driverActive = driver.equals(bus.driverName) || CampusDataStore.drivers.stream()
@@ -294,5 +346,15 @@ public final class CampusController {
         databaseAvailable = repository.load();
         System.err.println(persistenceError);
         return false;
+    }
+
+    private static boolean reservesVehicle(CampusDataStore.TripItem trip, LocalDateTime now) {
+        return !"CANCELLED".equals(trip.status) && trip.returnTime.isAfter(now);
+    }
+
+    private static boolean tripsOverlap(CampusDataStore.TripItem existing,
+                                        LocalDateTime startTime, LocalDateTime returnTime) {
+        if ("CANCELLED".equals(existing.status)) return false;
+        return existing.departureTime.isBefore(returnTime) && startTime.isBefore(existing.returnTime);
     }
 }
