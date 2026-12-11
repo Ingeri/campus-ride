@@ -129,12 +129,13 @@ public class TripsFrame extends JFrame {
             showControllerError("Overdue trips could not be completed.");
             return;
         }
-        if (CampusDataStore.routes.isEmpty() || CampusDataStore.buses.isEmpty()) {
-            UITheme.showError(this, "Add a route and a bus before scheduling trips.");
+        if (CampusDataStore.buses.isEmpty()) {
+            UITheme.showError(this, "Add a bus and register its driver before scheduling trips.");
             return;
         }
-        JComboBox<CampusDataStore.RouteItem> route = new JComboBox<>();
+        JComboBox<Object> route = new JComboBox<>();
         CampusDataStore.routes.forEach(route::addItem);
+        route.addItem("Add a new route...");
         UITheme.styleCombo(route);
         JList<CampusDataStore.BusItem> buses = new JList<>();
         buses.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
@@ -159,18 +160,18 @@ public class TripsFrame extends JFrame {
         JComboBox<String> tripType = new JComboBox<>(new String[]{"One-way", "Return"});
         UITheme.styleCombo(tripType);
         Runnable refreshBuses = () -> {
-            var selectedRoute = (CampusDataStore.RouteItem) route.getSelectedItem();
+            Object selectedItem = route.getSelectedItem();
+            CampusDataStore.RouteItem selectedRoute = selectedItem instanceof CampusDataStore.RouteItem item
+                    ? item : null;
             LocalDateTime requestedStart = parseTimeOrNull(departure.getText());
             LocalDateTime requestedReturn = parseTimeOrNull(busAvailable.getText());
             List<CampusDataStore.BusItem> prior = buses.getSelectedValuesList();
             List<CampusDataStore.BusItem> available = new ArrayList<>();
             for (var candidate : CampusDataStore.buses) {
-                boolean routeMatches = "Unassigned".equals(candidate.assignedRoute)
-                        || selectedRoute != null && selectedRoute.summary().equals(candidate.assignedRoute);
                 boolean timeAvailable = requestedStart == null || requestedReturn == null
                         || CampusController.isTripSlotAvailable(candidate.plateNumber, candidate.driverName,
                         requestedStart, requestedReturn);
-                if ("ACTIVE".equals(candidate.status) && routeMatches && timeAvailable) available.add(candidate);
+                if ("ACTIVE".equals(candidate.status) && timeAvailable) available.add(candidate);
             }
             buses.setListData(available.toArray(CampusDataStore.BusItem[]::new));
             List<Integer> selectedIndices = new ArrayList<>();
@@ -181,7 +182,12 @@ public class TripsFrame extends JFrame {
             }
             buses.setSelectedIndices(selectedIndices.stream().mapToInt(Integer::intValue).toArray());
         };
-        route.addActionListener(event -> refreshBuses.run());
+        route.addActionListener(event -> {
+            if ("Add a new route...".equals(route.getSelectedItem())) {
+                addRouteDuringScheduling(route);
+            }
+            refreshBuses.run();
+        });
         addRefreshListener(departure, refreshBuses);
         addRefreshListener(busAvailable, refreshBuses);
         refreshBuses.run();
@@ -196,7 +202,8 @@ public class TripsFrame extends JFrame {
         int result = JOptionPane.showConfirmDialog(this, form, "Schedule a trip",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (result != JOptionPane.OK_OPTION) return;
-        var selectedRoute = (CampusDataStore.RouteItem) route.getSelectedItem();
+        Object selectedRouteOption = route.getSelectedItem();
+        var selectedRoute = selectedRouteOption instanceof CampusDataStore.RouteItem item ? item : null;
         List<CampusDataStore.BusItem> selectedBuses = buses.getSelectedValuesList();
         if (selectedRoute == null || selectedBuses.isEmpty()
                 || selectedBuses.stream().anyMatch(bus -> "Unassigned".equals(bus.driverName))) {
@@ -260,6 +267,49 @@ public class TripsFrame extends JFrame {
                 }
             }
         });
+    }
+
+    private void addRouteDuringScheduling(JComboBox<Object> routeCombo) {
+        JTextField origin = UITheme.textField();
+        JTextField destination = UITheme.textField();
+        JTextField fare = UITheme.textField();
+        fare.setText("300");
+        JPanel form = new JPanel(new GridLayout(0, 2, 10, 10));
+        form.add(UITheme.label("Starting point")); form.add(origin);
+        form.add(UITheme.label("Destination")); form.add(destination);
+        form.add(UITheme.label("Base fare (RWF)")); form.add(fare);
+        int result = JOptionPane.showConfirmDialog(this, form, "Add a route",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result != JOptionPane.OK_OPTION) {
+            routeCombo.setSelectedIndex(routeCombo.getItemCount() > 1 ? 0 : -1);
+            return;
+        }
+        String from = origin.getText().trim();
+        String to = destination.getText().trim();
+        double baseFare;
+        try {
+            baseFare = Double.parseDouble(fare.getText().trim());
+            if (from.isEmpty() || to.isEmpty() || !Double.isFinite(baseFare) || baseFare <= 0) {
+                throw new NumberFormatException();
+            }
+        } catch (NumberFormatException exception) {
+            UITheme.showError(this, "Enter both route locations and a positive numeric fare.");
+            routeCombo.setSelectedIndex(routeCombo.getItemCount() > 1 ? 0 : -1);
+            return;
+        }
+        CampusDataStore.RouteItem newRoute = new CampusDataStore.RouteItem(from, to, baseFare);
+        if (CampusDataStore.findRoute(newRoute.summary()) != null) {
+            UITheme.showError(this, "That route already exists. Select it from the route list.");
+            routeCombo.setSelectedItem(CampusDataStore.findRoute(newRoute.summary()));
+            return;
+        }
+        if (!CampusController.addRoute(newRoute, null)) {
+            showControllerError("The route could not be saved.");
+            routeCombo.setSelectedIndex(routeCombo.getItemCount() > 1 ? 0 : -1);
+            return;
+        }
+        routeCombo.insertItemAt(newRoute, Math.max(0, routeCombo.getItemCount() - 1));
+        routeCombo.setSelectedItem(newRoute);
     }
 
     private static void addRefreshListener(JTextField field, Runnable refresh) {

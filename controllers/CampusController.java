@@ -182,7 +182,6 @@ public final class CampusController {
                     || !trip.tripType.equals(schedule.tripType)) return false;
             CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
             if (bus == null || !"ACTIVE".equals(bus.status)
-                    || !("Unassigned".equals(bus.assignedRoute) || trip.routeSummary.equals(bus.assignedRoute))
                     || !trip.driverName.equals(bus.driverName)
                     || assignedPlates.contains(trip.busPlate) || assignedDrivers.contains(trip.driverName)
                     || !isTripSlotAvailable(trip.busPlate, trip.driverName, trip.departureTime, trip.returnTime)) {
@@ -203,10 +202,6 @@ public final class CampusController {
                 if ((first.busPlate.equals(second.busPlate) || first.driverName.equals(second.driverName))
                         && tripsOverlap(first, second.departureTime, second.returnTime)) return false;
             }
-        }
-        for (CampusDataStore.TripItem trip : newTrips) {
-            CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
-            if ("Unassigned".equals(bus.assignedRoute)) bus.assignedRoute = trip.routeSummary;
         }
         CampusDataStore.trips.addAll(newTrips);
         return saveChanges();

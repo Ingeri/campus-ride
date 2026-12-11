@@ -99,14 +99,6 @@ public final class Database implements CampusRepository {
                     CampusDataStore.bookings.add(booking);
                 }
             }
-            if (CampusDataStore.routes.isEmpty() && CampusDataStore.drivers.isEmpty()
-                    && CampusDataStore.buses.isEmpty() && CampusDataStore.trips.isEmpty()
-                    && CampusDataStore.bookings.isEmpty()) {
-                CampusDataStore.seedDefaults();
-                if (save()) return true;
-                clearModel();
-                return false;
-            }
             return true;
         } catch (SQLException e) {
             clearModel();

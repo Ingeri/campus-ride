@@ -7,6 +7,9 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.text.NumberFormat;
 import java.util.Locale;
 import javax.swing.BorderFactory;
@@ -24,6 +27,8 @@ public class ReportsFrame extends JFrame {
     private final DefaultTableModel busModel = model(
             "Plate Number", "Driver", "Assigned Route", "Seat Capacity", "Seats Sold", "Estimated Trips", "Revenue (RWF)");
     private final DefaultTableModel breakdownModel = model("Category", "Name", "Bookings", "Seats Sold", "Income (RWF)");
+    private final DefaultTableModel tripModel = model("Route", "Type", "Start", "Estimated arrival",
+            "Bus ready", "Status", "Buses and drivers", "Passengers (seats / bus)", "Seats sold", "Seats left");
 
     public ReportsFrame() {
         setTitle("Reports & Analytics");
@@ -49,10 +54,13 @@ public class ReportsFrame extends JFrame {
         UITheme.styleTable(buses);
         JTable breakdown = new JTable(breakdownModel);
         UITheme.styleTable(breakdown);
+        JTable trips = new JTable(tripModel);
+        UITheme.styleTable(trips);
         JTabbedPane tabs = new JTabbedPane();
         tabs.setFont(UITheme.BODY_FONT);
         tabs.addTab("Bus performance", new JScrollPane(buses));
         tabs.addTab("Income by route / role", new JScrollPane(breakdown));
+        tabs.addTab("Trip details", new JScrollPane(trips));
         JPanel tableCard = UITheme.card();
         tableCard.add(tabs, BorderLayout.CENTER);
         content.add(tableCard, BorderLayout.CENTER);
@@ -126,8 +134,39 @@ public class ReportsFrame extends JFrame {
             }
             breakdownModel.addRow(new Object[]{"Role", role, count, sold, number.format(Math.round(income))});
         }
+        refreshTripDetails();
         kpis.revalidate();
         kpis.repaint();
+    }
+
+    private void refreshTripDetails() {
+        tripModel.setRowCount(0);
+        DateTimeFormatter time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+        for (CampusDataStore.TripItem trip : CampusDataStore.tripGroups()) {
+            List<CampusDataStore.TripItem> assignments = CampusDataStore.assignedBuses(trip);
+            List<String> buses = new ArrayList<>();
+            for (CampusDataStore.TripItem assignment : assignments) {
+                CampusDataStore.BusItem bus = CampusDataStore.findBus(assignment.busPlate);
+                buses.add(assignment.busPlate + " / " + assignment.driverName
+                        + (bus == null ? "" : " / " + bus.capacity + " seats"));
+            }
+            List<String> passengers = new ArrayList<>();
+            for (CampusDataStore.BookingItem booking : CampusDataStore.bookings) {
+                boolean outbound = booking.trip != null && booking.trip.groupId.equals(trip.groupId);
+                boolean returning = booking.returnTrip != null && booking.returnTrip.groupId.equals(trip.groupId);
+                if (outbound || returning) {
+                    String direction = returning ? "return" : "outbound";
+                    passengers.add(booking.passengerName + " (" + booking.passengerRole + "), "
+                            + booking.seats + " seat(s), bus " + booking.busPlate + ", " + direction);
+                }
+            }
+            tripModel.addRow(new Object[]{trip.routeSummary,
+                    CampusDataStore.TripItem.RETURN.equals(trip.tripType) ? "Return" : "One-way",
+                    trip.departureTime.format(time), trip.endTime.format(time), trip.returnTime.format(time),
+                    trip.status, String.join("; ", buses),
+                    passengers.isEmpty() ? "No passengers booked" : String.join("; ", passengers),
+                    CampusDataStore.seatsBooked(trip), CampusDataStore.remainingSeats(trip)});
+        }
     }
 
     private long bookingsForRoute(String summary) {

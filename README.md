@@ -1,6 +1,6 @@
 # Campus Ride Fare & Trip Planner
 
-A Java Swing desktop application for managing routes, drivers, buses, scheduled departures, seat availability, bookings, and revenue reports. The sample data and currency are set up for Kigali, Rwanda (RWF).
+A Java Swing desktop application for managing routes, drivers, buses, scheduled departures, seat availability, bookings, and revenue reports. The currency is set up for Kigali, Rwanda (RWF).
 
 ## What the project does
 
@@ -37,12 +37,12 @@ Each screen is a Swing `JFrame` (a desktop window). The home screen opens one se
 | **Add Route** (`AddRouteForm`)           | Create a route with start, destination, and positive base fare. Optionally assign a bus, or use **Change existing assignment** and **Apply Assignment** to move a bus to an existing route. |
 | **Add Bus** (`AddBusForm`)               | Add a bus with a unique plate, one available driver, seat capacity, and optional route assignment.                                                                                           |
 | **Drivers** (`DriversFrame`)             | Register and edit driver details, see their assigned bus, and activate or deactivate drivers. A driver cannot be deactivated while they have an upcoming trip.                      |
-| **Trips & Dispatch** (`TripsFrame`)      | Schedule one-way or return trips with one or more buses, review start/arrival/bus-ready times, filter by type and status, and advance dispatch status. Trips complete automatically at estimated arrival; buses are schedulable after turnaround. |
+| **Trips & Dispatch** (`TripsFrame`)      | Choose an existing route or add a new route while scheduling. Select one or more buses, review start/arrival/bus-ready times, filter by type/status, and advance dispatch status. Trips complete automatically at estimated arrival. |
 | **Add Booking** (`AddBookingForm`)       | Choose a scheduled trip and seat count. The app automatically assigns a bus with enough available seats and shows that bus on the booking.                                                   |
 | **View Routes** (`ViewRoutesFrame`)      | Search routes and see all buses assigned to each route. Routes with trip history are protected from deletion.                                                                              |
 | **View Buses** (`ViewBusesFrame`)        | Review driver, route, capacity, completed trip count, sold seats, and fleet status. Historical buses are kept by marking them inactive.                                                     |
 | **View Bookings** (`ViewBookingsFrame`)  | Search/filter bookings, including their departure, and edit or delete them.                                                                                                                 |
-| **Reports & Analytics** (`ReportsFrame`) | View revenue, seats sold, booking count, most popular route, discount savings, bus performance, and income grouped by route and passenger role. Use **Reset / Refresh** to recalculate.     |
+| **Reports & Analytics** (`ReportsFrame`) | View revenue, seats sold, booking count, route/role income, bus performance, and a trip details table listing schedules, buses/drivers, passengers, seats, and remaining capacity. Use **Refresh** to recalculate. |
 
 The list screens place a search field and category selector above a table, with actions below it. Forms use labeled fields and action buttons at the bottom. Maximizing a screen carries the maximized state to the next screen. The shared `UITheme` class provides the colors, fonts, buttons, tables, and messages used across windows.
 
@@ -69,15 +69,15 @@ This Java project uses Maven and separates model, view, and controller code into
 | `views/AddRouteForm.java`, `views/AddBusForm.java`, `views/AddBookingForm.java` | Data-entry windows and validation.                                                                    |
 | `views/DriversFrame.java`, `views/TripsFrame.java`                      | Driver registry and dispatch board.                                                                          |
 | `views/ViewRoutesFrame.java`, `views/ViewBusesFrame.java`, `views/ViewBookingsFrame.java` | Searchable tables and record editing/deletion.                                      |
-| `views/ReportsFrame.java`                                               | Displays summary metrics and breakdown tables.                                                             |
+| `views/ReportsFrame.java`                                               | Displays summary metrics, breakdowns, and passenger/bus details for each trip.                              |
 | `views/UITheme.java`                                                    | Shared Swing component styling and dialog helpers.                                                          |
 
-The code is grouped into MVC folders: `models/` contains the normalized records and database repository, `views/` contains the Swing windows, and `controllers/` contains the application actions and launcher. The controller handles create, edit, scheduling, assignment, and booking rules and saves through `CampusRepository`. MySQL is required for changes: if it is unavailable at startup, the app displays an error and does not accept unsaved changes. Fix the connection settings and restart the app. When connected to empty tables, the app inserts the demonstration records into MySQL; subsequent launches load those records from the database.
+The code is grouped into MVC folders: `models/` contains the normalized records and database repository, `views/` contains the Swing windows, and `controllers/` contains the application actions and launcher. The controller handles create, edit, scheduling, assignment, and booking rules and saves through `CampusRepository`. MySQL is required for changes: if it is unavailable at startup, the app displays an error and does not accept unsaved changes. Fix the connection settings and restart the app. New databases start empty; add routes, drivers, and buses before scheduling and booking trips.
 
 ## MySQL setup (phpMyAdmin)
 
 1. Start MySQL and open phpMyAdmin.
-2. For a new installation, import `schema.sql` in phpMyAdmin. It creates the normalized `routes`, `drivers`, `buses`, `trips`, and `bookings` tables plus summary views. The app seeds demonstration rows on first connection to an empty database.
+2. For a new installation, import `schema.sql` in phpMyAdmin. It creates empty normalized `routes`, `drivers`, `buses`, `trips`, and `bookings` tables plus summary views.
 3. For an existing normalized database created before trip timing, back it up and run `migration_v3.sql`, then `migration_v4.sql`. For a database that already has trip type and timing fields, run only `migration_v4.sql`. Existing trips sharing route, time, type, and status become one bookable trip group.
 4. For a database made with the older bus/booking schema, back it up first, then import the updated `migration_v2.sql` once. It migrates old records directly into the current normalized schema. Do not run it on a database already using the normalized schema or on a new database.
 5. Install Maven if it is not already installed. `pom.xml` declares and downloads MySQL Connector/J as a project dependency, so you do not need to add the driver JAR manually.
@@ -112,5 +112,4 @@ The `*.class` files produced by compilation are ignored by Git. You can also sta
 - The app is a desktop Swing program; it does not provide a web or mobile interface.
 - MySQL must be running for data to persist across launches.
 - Reports are displayed in the app; there is no export feature.
-- The sample drivers and trips are demonstration records, not live fleet data.
 - Trip timing is modeled using estimated arrival and turnaround time; actual route-specific travel durations are not calculated automatically.
