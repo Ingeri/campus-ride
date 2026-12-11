@@ -111,7 +111,8 @@ public class AddBusForm extends JFrame {
         String driverName = selectedDriver instanceof CampusDataStore.DriverItem driver ? driver.fullName : "Unassigned";
         boolean saved = CampusController.addBus(new CampusDataStore.BusItem(plate, driverName, capacity, route));
         if (!saved) {
-            UITheme.showError(this, "That driver is already assigned to another bus.");
+            String error = CampusController.persistenceError();
+            UITheme.showError(this, error == null ? "That driver is already assigned to another bus." : error);
             return;
         }
         UITheme.showMessage(this, "Bus " + plate + " has been added.", "Bus added");
@@ -133,7 +134,6 @@ public class AddBusForm extends JFrame {
     }
 
     private void goHome() {
-        new Welcome().setVisible(true);
-        dispose();
+        WindowNavigation.open(this, new Welcome());
     }
 }

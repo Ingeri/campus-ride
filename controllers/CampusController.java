@@ -9,7 +9,7 @@ public final class CampusController {
     private static final CampusRepository repository = new Database();
     private static boolean initialized;
     private static boolean databaseAvailable;
-    private static boolean saveWarningShown;
+    private static String persistenceError;
 
     private CampusController() { }
 
@@ -18,12 +18,29 @@ public final class CampusController {
         databaseAvailable = repository.load();
         initialized = true;
         if (!databaseAvailable) {
-            System.err.println("MySQL storage is disabled. Start the app with ./run.sh to include Connector/J, then check MySQL and CAMPUS_DB_URL, CAMPUS_DB_USER, and CAMPUS_DB_PASSWORD.");
+            persistenceError = "Cannot connect to the Campus Ride database. Check that MySQL is running and "
+                    + "CAMPUS_DB_URL, CAMPUS_DB_USER, and CAMPUS_DB_PASSWORD are configured, and that schema.sql "
+                    + "has been imported. Then restart the app.";
+            System.err.println(persistenceError);
         }
     }
 
-    public static synchronized boolean addBus(CampusDataStore.BusItem bus) {
+    public static synchronized String persistenceError() {
         initialize();
+        return persistenceError;
+    }
+
+    private static boolean ensureDatabase() {
+        initialize();
+        if (!databaseAvailable) {
+            return false;
+        }
+        persistenceError = null;
+        return true;
+    }
+
+    public static synchronized boolean addBus(CampusDataStore.BusItem bus) {
+        if (!ensureDatabase()) return false;
         if (CampusDataStore.findBus(bus.plateNumber) != null) return false;
         if (!"Unassigned".equals(bus.driverName)) {
             boolean duplicateDriver = CampusDataStore.buses.stream().anyMatch(existing -> existing.driverName.equals(bus.driverName));
@@ -31,41 +48,57 @@ public final class CampusController {
                     && "ACTIVE".equals(driver.status))) return false;
         }
         CampusDataStore.buses.add(bus);
-        saveChanges();
-        return true;
+        return saveChanges();
     }
 
     public static synchronized boolean addDriver(CampusDataStore.DriverItem driver) {
-        initialize();
+        if (!ensureDatabase()) return false;
         if (CampusDataStore.drivers.stream().anyMatch(existing -> existing.licenseNumber.equalsIgnoreCase(driver.licenseNumber)
                 || existing.fullName.equalsIgnoreCase(driver.fullName))) return false;
         CampusDataStore.drivers.add(driver);
-        saveChanges();
-        return true;
+        return saveChanges();
+    }
+
+    public static synchronized boolean updateDriver(CampusDataStore.DriverItem driver, String fullName,
+                                                     String licenseNumber, String phone) {
+        if (!ensureDatabase()) return false;
+        if (CampusDataStore.drivers.stream().anyMatch(existing -> existing != driver
+                && (existing.licenseNumber.equalsIgnoreCase(licenseNumber)
+                || existing.fullName.equalsIgnoreCase(fullName)))) return false;
+
+        String oldName = driver.fullName;
+        driver.fullName = fullName;
+        driver.licenseNumber = licenseNumber;
+        driver.phone = phone;
+        for (CampusDataStore.BusItem bus : CampusDataStore.buses) {
+            if (bus.driverName.equals(oldName)) bus.driverName = fullName;
+        }
+        for (CampusDataStore.TripItem trip : CampusDataStore.trips) {
+            if (trip.driverName.equals(oldName)) trip.driverName = fullName;
+        }
+        return saveChanges();
     }
 
     public static synchronized boolean setDriverStatus(CampusDataStore.DriverItem driver, String status) {
-        initialize();
+        if (!ensureDatabase()) return false;
         if ("INACTIVE".equals(status) && CampusDataStore.trips.stream().anyMatch(trip ->
                 trip.driverName.equals(driver.fullName) && trip.departureTime.isAfter(java.time.LocalDateTime.now())
                         && ("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status)))) return false;
         driver.status = status;
-        saveChanges();
-        return true;
+        return saveChanges();
     }
 
     public static synchronized boolean assignDriver(CampusDataStore.BusItem bus, CampusDataStore.DriverItem driver) {
-        initialize();
+        if (!ensureDatabase()) return false;
         boolean alreadyAssigned = CampusDataStore.buses.stream()
                 .anyMatch(other -> other != bus && other.driverName.equals(driver.fullName));
         if (alreadyAssigned || !"ACTIVE".equals(driver.status)) return false;
         bus.driverName = driver.fullName;
-        saveChanges();
-        return true;
+        return saveChanges();
     }
 
     public static synchronized boolean addTrip(CampusDataStore.TripItem trip) {
-        initialize();
+        if (!ensureDatabase()) return false;
         CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
         if (bus == null || !"ACTIVE".equals(bus.status)) return false;
         CampusDataStore.DriverItem driver = CampusDataStore.drivers.stream()
@@ -83,12 +116,11 @@ public final class CampusController {
         if (busConflict || driverConflict) return false;
         if ("Unassigned".equals(bus.assignedRoute)) bus.assignedRoute = trip.routeSummary;
         CampusDataStore.trips.add(trip);
-        saveChanges();
-        return true;
+        return saveChanges();
     }
 
     public static synchronized boolean updateTripStatus(CampusDataStore.TripItem trip, String status) {
-        initialize();
+        if (!ensureDatabase()) return false;
         String expectedNext = switch (trip.status) {
             case "SCHEDULED" -> "BOARDING";
             case "BOARDING" -> "DEPARTED";
@@ -104,12 +136,11 @@ public final class CampusController {
             CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
             if (bus != null) bus.recordedTrips = CampusDataStore.completedTripCount(bus.plateNumber);
         }
-        saveChanges();
-        return true;
+        return saveChanges();
     }
 
     public static synchronized boolean addBooking(CampusDataStore.BookingItem booking) {
-        initialize();
+        if (!ensureDatabase()) return false;
         if (booking.trip == null || !("SCHEDULED".equals(booking.trip.status) || "BOARDING".equals(booking.trip.status))) return false;
         CampusDataStore.BusItem bus = CampusDataStore.findBus(booking.trip.busPlate);
         if (bus == null || !"ACTIVE".equals(bus.status)
@@ -125,26 +156,25 @@ public final class CampusController {
         booking.totalFare = CampusDataStore.bookingFare(booking.trip, booking.returnTrip,
                 booking.seats, booking.passengerRole);
         CampusDataStore.bookings.add(booking);
-        saveChanges();
-        return true;
+        return saveChanges();
     }
 
-    public static synchronized void addRoute(CampusDataStore.RouteItem route, CampusDataStore.BusItem assignedBus) {
-        initialize();
+    public static synchronized boolean addRoute(CampusDataStore.RouteItem route, CampusDataStore.BusItem assignedBus) {
+        if (!ensureDatabase()) return false;
         CampusDataStore.routes.add(route);
         if (assignedBus != null) assignedBus.assignedRoute = route.summary();
-        saveChanges();
+        return saveChanges();
     }
 
-    public static synchronized void assignBus(CampusDataStore.RouteItem route, CampusDataStore.BusItem assignedBus) {
-        initialize();
+    public static synchronized boolean assignBus(CampusDataStore.RouteItem route, CampusDataStore.BusItem assignedBus) {
+        if (!ensureDatabase()) return false;
         if (assignedBus != null) assignedBus.assignedRoute = route.summary();
-        saveChanges();
+        return saveChanges();
     }
 
-    public static synchronized void updateRoute(CampusDataStore.RouteItem route, String from, String to,
-                                                 double fare, CampusDataStore.BusItem assignedBus) {
-        initialize();
+    public static synchronized boolean updateRoute(CampusDataStore.RouteItem route, String from, String to,
+                                                    double fare, CampusDataStore.BusItem assignedBus) {
+        if (!ensureDatabase()) return false;
         String oldSummary = route.summary();
         route.from = from;
         route.to = to;
@@ -164,11 +194,11 @@ public final class CampusController {
                         booking.seats, booking.passengerRole);
             }
         }
-        saveChanges();
+        return saveChanges();
     }
 
     public static synchronized boolean deleteRoute(CampusDataStore.RouteItem route) {
-        initialize();
+        if (!ensureDatabase()) return false;
         String summary = route.summary();
         if (CampusDataStore.trips.stream().anyMatch(trip -> summary.equals(trip.routeSummary))) return false;
         CampusDataStore.routes.remove(route);
@@ -178,13 +208,12 @@ public final class CampusController {
         CampusDataStore.bookings.removeIf(booking -> tripsToDelete.contains(booking.trip));
         CampusDataStore.trips.removeAll(tripsToDelete);
         CampusDataStore.bookings.removeIf(booking -> summary.equals(booking.routeSummary));
-        saveChanges();
-        return true;
+        return saveChanges();
     }
 
     public static synchronized boolean updateBus(CampusDataStore.BusItem bus, String plate, String driver,
                                                   int capacity, String assignedRoute, String status) {
-        initialize();
+        if (!ensureDatabase()) return false;
         boolean hasUpcomingTrips = CampusDataStore.trips.stream().anyMatch(trip -> trip.busPlate.equals(bus.plateNumber)
                 && trip.departureTime.isAfter(java.time.LocalDateTime.now())
                 && ("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status)));
@@ -212,24 +241,22 @@ public final class CampusController {
                 if (oldPlate.equals(trip.busPlate)) trip.busPlate = plate;
             }
         }
-        saveChanges();
-        return true;
+        return saveChanges();
     }
 
     public static synchronized boolean deleteBus(CampusDataStore.BusItem bus) {
-        initialize();
+        if (!ensureDatabase()) return false;
         String plate = bus.plateNumber;
         if (CampusDataStore.trips.stream().anyMatch(trip -> plate.equals(trip.busPlate))) return false;
         CampusDataStore.buses.remove(bus);
         CampusDataStore.bookings.removeIf(booking -> plate.equals(booking.busPlate));
-        saveChanges();
-        return true;
+        return saveChanges();
     }
 
     public static synchronized boolean updateBooking(CampusDataStore.BookingItem booking, String name, String role,
                                                       CampusDataStore.TripItem trip, CampusDataStore.TripItem returnTrip,
                                                       int seats, boolean roundTrip) {
-        initialize();
+        if (!ensureDatabase()) return false;
         if (trip == null) return false;
         int available = CampusDataStore.remainingSeats(trip);
         if (booking.trip == trip || booking.returnTrip == trip) available += booking.seats;
@@ -249,20 +276,23 @@ public final class CampusController {
         booking.seats = seats;
         booking.roundTrip = roundTrip;
         booking.totalFare = CampusDataStore.bookingFare(trip, returnTrip, seats, role);
-        saveChanges();
-        return true;
+        return saveChanges();
     }
 
-    public static synchronized void deleteBooking(CampusDataStore.BookingItem booking) {
-        initialize();
+    public static synchronized boolean deleteBooking(CampusDataStore.BookingItem booking) {
+        if (!ensureDatabase()) return false;
         CampusDataStore.bookings.remove(booking);
-        saveChanges();
+        return saveChanges();
     }
 
-    private static void saveChanges() {
-        if (databaseAvailable && !repository.save() && !saveWarningShown) {
-            saveWarningShown = true;
-            System.err.println("Could not save to MySQL. Check the database connection and credentials.");
+    private static boolean saveChanges() {
+        if (repository.save()) {
+            persistenceError = null;
+            return true;
         }
+        persistenceError = "The change could not be saved to MySQL. Verify the database connection and try again.";
+        databaseAvailable = repository.load();
+        System.err.println(persistenceError);
+        return false;
     }
 }

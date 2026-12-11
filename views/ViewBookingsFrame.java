@@ -202,7 +202,7 @@ public class ViewBookingsFrame extends JFrame {
         }
         if (!CampusController.updateBooking(booking, passenger.getText().trim(), (String) role.getSelectedItem(),
                 selectedTrip, selectedReturn, seatCount, roundTrip.isSelected())) {
-            UITheme.showError(this, "The selected trip is no longer accepting bookings.");
+            showControllerError("The selected trip is no longer accepting bookings.");
             return;
         }
         refreshTable();
@@ -215,7 +215,10 @@ public class ViewBookingsFrame extends JFrame {
             return;
         }
         if (!UITheme.showConfirm(this, "Delete the booking for " + booking.passengerName + "?")) return;
-        CampusController.deleteBooking(booking);
+        if (!CampusController.deleteBooking(booking)) {
+            showControllerError("The booking could not be deleted.");
+            return;
+        }
         refreshTable();
     }
 
@@ -228,8 +231,12 @@ public class ViewBookingsFrame extends JFrame {
     }
 
     private void goHome() {
-        new Welcome().setVisible(true);
-        dispose();
+        WindowNavigation.open(this, new Welcome());
+    }
+
+    private void showControllerError(String fallback) {
+        String error = CampusController.persistenceError();
+        UITheme.showError(this, error == null ? fallback : error);
     }
 
     @FunctionalInterface

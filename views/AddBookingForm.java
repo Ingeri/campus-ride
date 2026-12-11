@@ -223,7 +223,9 @@ public class AddBookingForm extends JFrame {
         booking.trip = trip;
         booking.returnTrip = returnTrip;
         if (!CampusController.addBooking(booking)) {
-            UITheme.showError(this, "The trip no longer has enough available seats or is no longer accepting bookings.");
+            String error = CampusController.persistenceError();
+            UITheme.showError(this, error == null
+                    ? "The trip no longer has enough available seats or is no longer accepting bookings." : error);
             return;
         }
         UITheme.showMessage(this, "Booking saved. Total fare: " + String.format("%,.0f RWF", fare), "Booking confirmed");
@@ -268,8 +270,7 @@ public class AddBookingForm extends JFrame {
     }
 
     private void goHome() {
-        new Welcome().setVisible(true);
-        dispose();
+        WindowNavigation.open(this, new Welcome());
     }
 
     @FunctionalInterface

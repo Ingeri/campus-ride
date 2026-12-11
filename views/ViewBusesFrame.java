@@ -192,7 +192,7 @@ public class ViewBusesFrame extends JFrame {
         String newRoute = selectedRoute instanceof CampusDataStore.RouteItem item ? item.summary() : "Unassigned";
         String newStatus = routeOnly ? bus.status : (String) status.getSelectedItem();
         if (!CampusController.updateBus(bus, newPlate, newDriver, newCapacity, newRoute, newStatus)) {
-            UITheme.showError(this, "Driver is already assigned, or an upcoming trip prevents this change.");
+            showControllerError("Driver is already assigned, or an upcoming trip prevents this change.");
             return;
         }
         refreshTable();
@@ -209,7 +209,7 @@ public class ViewBusesFrame extends JFrame {
         if (!UITheme.showConfirm(this, "Delete bus " + bus.plateNumber + "?" +
                 (relatedBookings == 0 ? "" : " Its " + relatedBookings + " related booking(s) will also be removed."))) return;
         if (!CampusController.deleteBus(bus)) {
-            UITheme.showError(this, "This bus has trip history. Change its status to INACTIVE instead so historical records are preserved.");
+            showControllerError("This bus has trip history. Change its status to INACTIVE instead so historical records are preserved.");
             return;
         }
         refreshTable();
@@ -224,8 +224,12 @@ public class ViewBusesFrame extends JFrame {
     }
 
     private void goHome() {
-        new Welcome().setVisible(true);
-        dispose();
+        WindowNavigation.open(this, new Welcome());
+    }
+
+    private void showControllerError(String fallback) {
+        String error = CampusController.persistenceError();
+        UITheme.showError(this, error == null ? fallback : error);
     }
 
     @FunctionalInterface

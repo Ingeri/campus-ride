@@ -159,7 +159,10 @@ public class ViewRoutesFrame extends JFrame {
         }
         Object assigned = buses.getSelectedItem();
         CampusDataStore.BusItem assignedBus = assigned instanceof CampusDataStore.BusItem bus ? bus : null;
-        CampusController.updateRoute(route, newFrom, newTo, newFare, assignedBus);
+        if (!CampusController.updateRoute(route, newFrom, newTo, newFare, assignedBus)) {
+            showControllerError("The route could not be updated.");
+            return;
+        }
         refreshTable();
     }
 
@@ -174,7 +177,7 @@ public class ViewRoutesFrame extends JFrame {
         if (!UITheme.showConfirm(this, "Delete " + route.summary() + "?" +
                 (relatedBookings == 0 ? "" : " Its " + relatedBookings + " related booking(s) will also be removed."))) return;
         if (!CampusController.deleteRoute(route)) {
-            UITheme.showError(this, "This route has scheduled or completed trip history. Keep the route so those records remain available.");
+            showControllerError("This route has scheduled or completed trip history. Keep the route so those records remain available.");
             return;
         }
         refreshTable();
@@ -189,8 +192,12 @@ public class ViewRoutesFrame extends JFrame {
     }
 
     private void goHome() {
-        new Welcome().setVisible(true);
-        dispose();
+        WindowNavigation.open(this, new Welcome());
+    }
+
+    private void showControllerError(String fallback) {
+        String error = CampusController.persistenceError();
+        UITheme.showError(this, error == null ? fallback : error);
     }
 
     @FunctionalInterface

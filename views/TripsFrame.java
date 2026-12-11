@@ -141,7 +141,7 @@ public class TripsFrame extends JFrame {
         var trip = new CampusDataStore.TripItem(0, selectedRoute.summary(), selectedBus.plateNumber,
                 selectedBus.driverName, time, "SCHEDULED");
         if (!CampusController.addTrip(trip)) {
-            UITheme.showError(this, "This bus or driver already has a trip at that departure time, or the assignment is inactive.");
+            showControllerError("This bus or driver already has a trip at that departure time, or the assignment is inactive.");
             return;
         }
         refresh();
@@ -158,7 +158,7 @@ public class TripsFrame extends JFrame {
         };
         if (next == null) { UITheme.showError(this, "This trip has no later dispatch status."); return; }
         if (!CampusController.updateTripStatus(trip, next)) {
-            UITheme.showError(this, "A trip cannot depart or complete before its scheduled departure time.");
+            showControllerError("A trip cannot depart or complete before its scheduled departure time.");
             return;
         }
         refresh();
@@ -168,11 +168,16 @@ public class TripsFrame extends JFrame {
         var trip = selectedTrip();
         if (trip == null) { UITheme.showError(this, "Select a trip first."); return; }
         if (!CampusController.updateTripStatus(trip, "CANCELLED")) {
-            UITheme.showError(this, "A trip with sold seats cannot be cancelled. Contact passengers and rebook them first.");
+            showControllerError("A trip with sold seats cannot be cancelled. Contact passengers and rebook them first.");
             return;
         }
         refresh();
     }
 
-    private void goHome() { new Welcome().setVisible(true); dispose(); }
+    private void showControllerError(String fallback) {
+        String error = CampusController.persistenceError();
+        UITheme.showError(this, error == null ? fallback : error);
+    }
+
+    private void goHome() { WindowNavigation.open(this, new Welcome()); }
 }

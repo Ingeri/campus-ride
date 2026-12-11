@@ -40,13 +40,15 @@ public class DriversFrame extends JFrame {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 12));
         actions.setOpaque(false);
         var add = UITheme.button("Add Driver");
+        var edit = UITheme.button("Edit Details");
         var toggle = UITheme.secondaryButton("Toggle Status");
         toggle.setToolTipText("Activate or deactivate driver");
         var home = UITheme.secondaryButton("Home");
         add.addActionListener(event -> addDriver());
+        edit.addActionListener(event -> editDriver());
         toggle.addActionListener(event -> toggleStatus());
         home.addActionListener(event -> goHome());
-        actions.add(add); actions.add(toggle); actions.add(home);
+        actions.add(add); actions.add(edit); actions.add(toggle); actions.add(home);
         add(actions, BorderLayout.SOUTH);
         refresh();
         setLocationRelativeTo(null);
@@ -85,7 +87,42 @@ public class DriversFrame extends JFrame {
         var driver = new CampusDataStore.DriverItem(name.getText().trim(), license.getText().trim().toUpperCase(),
                 phone.getText().trim(), "ACTIVE");
         if (!CampusController.addDriver(driver)) {
-            UITheme.showError(this, "That driver name or license is already registered.");
+            showControllerError("That driver name or license is already registered.");
+            return;
+        }
+        refresh();
+    }
+
+    private void editDriver() {
+        var driver = selectedDriver();
+        if (driver == null) {
+            UITheme.showError(this, "Select a driver to edit.");
+            return;
+        }
+        JTextField name = UITheme.textField();
+        JTextField license = UITheme.textField();
+        JTextField phone = UITheme.textField();
+        name.setText(driver.fullName);
+        license.setText(driver.licenseNumber);
+        phone.setText(driver.phone == null ? "" : driver.phone);
+        JPanel form = new JPanel(new GridBagLayout());
+        GridBagConstraints gc = new GridBagConstraints();
+        gc.insets = new Insets(8, 8, 8, 8);
+        gc.fill = GridBagConstraints.HORIZONTAL;
+        addDialogRow(form, gc, 0, "Full name", name);
+        addDialogRow(form, gc, 1, "License number", license);
+        addDialogRow(form, gc, 2, "Phone (optional)", phone);
+        int result = JOptionPane.showConfirmDialog(this, form, "Edit driver details",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result != JOptionPane.OK_OPTION) return;
+        String updatedName = name.getText().trim();
+        String updatedLicense = license.getText().trim().toUpperCase();
+        if (updatedName.isEmpty() || updatedLicense.isEmpty()) {
+            UITheme.showError(this, "Enter the driver's name and license number.");
+            return;
+        }
+        if (!CampusController.updateDriver(driver, updatedName, updatedLicense, phone.getText().trim())) {
+            showControllerError("That driver name or license is already registered.");
             return;
         }
         refresh();
@@ -99,11 +136,24 @@ public class DriversFrame extends JFrame {
         }
         String next = "ACTIVE".equals(driver.status) ? "INACTIVE" : "ACTIVE";
         if (!CampusController.setDriverStatus(driver, next)) {
-            UITheme.showError(this, "This driver has an upcoming trip. Reschedule it before deactivating the driver.");
+            showControllerError("This driver has an upcoming trip. Reschedule it before deactivating the driver.");
             return;
         }
         refresh();
     }
 
-    private void goHome() { new Welcome().setVisible(true); dispose(); }
+    private void addDialogRow(JPanel panel, GridBagConstraints gc, int row, String label, java.awt.Component field) {
+        gc.gridy = row;
+        gc.gridx = 0;
+        panel.add(UITheme.label(label), gc);
+        gc.gridx = 1;
+        panel.add(field, gc);
+    }
+
+    private void showControllerError(String fallback) {
+        String error = CampusController.persistenceError();
+        UITheme.showError(this, error == null ? fallback : error);
+    }
+
+    private void goHome() { WindowNavigation.open(this, new Welcome()); }
 }

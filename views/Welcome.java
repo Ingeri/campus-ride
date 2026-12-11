@@ -81,8 +81,7 @@ public class Welcome extends JFrame {
     }
 
     private void openWindow(JFrame nextFrame) {
-        nextFrame.setVisible(true);
-        dispose();
+        WindowNavigation.open(this, nextFrame);
     }
 
     public static void main(String[] args) {

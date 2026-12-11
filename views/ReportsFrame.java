@@ -64,10 +64,7 @@ public class ReportsFrame extends JFrame {
         refresh.setToolTipText("Reset and refresh report");
         var home = UITheme.secondaryButton("Home");
         refresh.addActionListener(event -> refreshReport());
-        home.addActionListener(event -> {
-            new Welcome().setVisible(true);
-            dispose();
-        });
+        home.addActionListener(event -> WindowNavigation.open(this, new Welcome()));
         actions.add(refresh);
         actions.add(home);
         add(actions, BorderLayout.SOUTH);

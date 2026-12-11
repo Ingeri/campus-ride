@@ -94,15 +94,19 @@ public final class Database implements CampusRepository {
                     CampusDataStore.bookings.add(booking);
                 }
             }
-            if (CampusDataStore.routes.isEmpty()) {
+            if (CampusDataStore.routes.isEmpty() && CampusDataStore.drivers.isEmpty()
+                    && CampusDataStore.buses.isEmpty() && CampusDataStore.trips.isEmpty()
+                    && CampusDataStore.bookings.isEmpty()) {
                 CampusDataStore.seedDefaults();
-                return save();
+                if (save()) return true;
+                clearModel();
+                return false;
             }
             return true;
         } catch (SQLException e) {
             clearModel();
-            CampusDataStore.seedDefaults();
             System.err.println("MySQL connection failed: " + e.getMessage());
+            e.printStackTrace(System.err);
             return false;
         }
     }
@@ -176,6 +180,8 @@ public final class Database implements CampusRepository {
             c.commit();
             return true;
         } catch (SQLException e) {
+            System.err.println("Could not save Campus Ride data to MySQL: " + e.getMessage());
+            e.printStackTrace(System.err);
             return false;
         }
     }

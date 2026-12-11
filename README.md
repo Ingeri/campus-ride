@@ -36,7 +36,7 @@ Each screen is a Swing `JFrame` (a desktop window). The home screen opens one se
 | **Home** (`Welcome`)                     | Menu for all features and Quit.                                                                                                                                                             |
 | **Add Route** (`AddRouteForm`)           | Create a route with start, destination, and positive base fare. Optionally assign a bus, or use **Change existing assignment** and **Apply Assignment** to move a bus to an existing route. |
 | **Add Bus** (`AddBusForm`)               | Add a bus with a unique plate, one available driver, seat capacity, and optional route assignment.                                                                                           |
-| **Drivers** (`DriversFrame`)             | Register drivers, see their assigned bus, and activate or deactivate drivers. A driver cannot be deactivated while they have an upcoming trip.                                             |
+| **Drivers** (`DriversFrame`)             | Register and edit driver details, see their assigned bus, and activate or deactivate drivers. A driver cannot be deactivated while they have an upcoming trip.                      |
 | **Trips & Dispatch** (`TripsFrame`)      | Schedule future departures, review sold and remaining seats, and advance status through Scheduled, Boarding, Departed, and Completed.                                                      |
 | **Add Booking** (`AddBookingForm`)       | Book seats on a specific scheduled departure. Shows the departure time, driver, bus, and remaining seats before confirmation.                                                               |
 | **View Routes** (`ViewRoutesFrame`)      | Search routes and see all buses assigned to each route. Routes with trip history are protected from deletion.                                                                              |
@@ -44,7 +44,7 @@ Each screen is a Swing `JFrame` (a desktop window). The home screen opens one se
 | **View Bookings** (`ViewBookingsFrame`)  | Search/filter bookings, including their departure, and edit or delete them.                                                                                                                 |
 | **Reports & Analytics** (`ReportsFrame`) | View revenue, seats sold, booking count, most popular route, discount savings, bus performance, and income grouped by route and passenger role. Use **Reset / Refresh** to recalculate.     |
 
-The list screens place a search field and category selector above a table, with actions below it. Forms use labeled fields and action buttons at the bottom. The shared `UITheme` class provides the colors, fonts, buttons, tables, and messages used across windows.
+The list screens place a search field and category selector above a table, with actions below it. Forms use labeled fields and action buttons at the bottom. Maximizing a screen carries the maximized state to the next screen. The shared `UITheme` class provides the colors, fonts, buttons, tables, and messages used across windows.
 
 ## Booking and fare rules
 
@@ -71,7 +71,7 @@ This Java project uses Maven and separates model, view, and controller code into
 | `views/ReportsFrame.java`                                               | Displays summary metrics and breakdown tables.                                                             |
 | `views/UITheme.java`                                                    | Shared Swing component styling and dialog helpers.                                                          |
 
-The code is grouped into MVC folders: `models/` contains the normalized records and database repository, `views/` contains the Swing windows, and `controllers/` contains the application actions and launcher. The controller handles create, edit, scheduling, assignment, and booking rules and saves through `CampusRepository`. If MySQL is unavailable, the app uses demonstration data for that run and reports the connection issue in the terminal; restart after fixing the connection to enable database saves. When connected to empty tables, the app inserts the demonstration records.
+The code is grouped into MVC folders: `models/` contains the normalized records and database repository, `views/` contains the Swing windows, and `controllers/` contains the application actions and launcher. The controller handles create, edit, scheduling, assignment, and booking rules and saves through `CampusRepository`. MySQL is required for changes: if it is unavailable at startup, the app displays an error and does not accept unsaved changes. Fix the connection settings and restart the app. When connected to empty tables, the app inserts the demonstration records into MySQL; subsequent launches load those records from the database.
 
 ## MySQL setup (phpMyAdmin)
 
