@@ -20,15 +20,16 @@ import javax.swing.table.TableRowSorter;
 public class TripsFrame extends JFrame {
     private static final DateTimeFormatter INPUT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private final DefaultTableModel model = new DefaultTableModel(new Object[]{
-            "Start", "Estimated arrival", "Bus available", "Type", "Route", "Bus", "Driver",
+            "Trip ID", "Start", "Estimated arrival", "Bus available", "Type", "Route", "Buses", "Drivers",
             "Capacity", "Sold", "Remaining", "Status"}, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
     private final JTable table = new JTable(model);
     private final TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(model);
     private final JComboBox<String> typeFilter = new JComboBox<>(new String[]{"All types", "One-way", "Return"});
-    private final JComboBox<String> statusFilter = new JComboBox<>(
-            new String[]{"All statuses", "SCHEDULED", "BOARDING", "DEPARTED", "COMPLETED", "CANCELLED"});
+    private final JComboBox<String> statusFilter = new JComboBox<>(new String[]{
+            "All statuses", "Scheduled — waiting to start", "Boarding — accepting passengers",
+            "On the way — departed", "Completed — arrived", "Cancelled — will not run"});
 
     public TripsFrame() {
         setTitle("Trip dispatch board");
@@ -41,10 +42,15 @@ public class TripsFrame extends JFrame {
         header.setOpaque(false);
         header.setBorder(BorderFactory.createEmptyBorder(24, 30, 0, 30));
         header.add(UITheme.title("Trips & dispatch"), BorderLayout.WEST);
+        JLabel guidance = new JLabel("Schedule one trip and select every bus that will serve it.");
+        guidance.setFont(UITheme.BODY_FONT);
+        guidance.setForeground(UITheme.MUTED);
+        header.add(guidance, BorderLayout.SOUTH);
         add(header, BorderLayout.NORTH);
         table.setRowHeight(32);
         table.setRowSorter(sorter);
         UITheme.styleTable(table);
+        table.removeColumn(table.getColumnModel().getColumn(0));
         JPanel card = UITheme.card();
         card.add(new JScrollPane(table), BorderLayout.CENTER);
         JPanel body = new JPanel(new BorderLayout());
@@ -64,6 +70,7 @@ public class TripsFrame extends JFrame {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 12));
         actions.setOpaque(false);
         var schedule = UITheme.button("Schedule");
+        schedule.setText("Schedule Trip");
         var advance = UITheme.secondaryButton("Advance");
         schedule.setToolTipText("Schedule trip");
         advance.setToolTipText("Advance trip status");
@@ -87,15 +94,24 @@ public class TripsFrame extends JFrame {
     }
 
     private void refresh() {
-        CampusController.completeDueTrips();
+        if (!CampusController.completeDueTrips()) {
+            showControllerError("Overdue trips could not be completed.");
+        }
         model.setRowCount(0);
-        CampusDataStore.trips.stream().sorted((a, b) -> a.departureTime.compareTo(b.departureTime)).forEach(trip -> {
-            var bus = CampusDataStore.findBus(trip.busPlate);
-            int capacity = bus == null ? 0 : bus.capacity;
+        CampusDataStore.tripGroups().stream().sorted((a, b) -> a.departureTime.compareTo(b.departureTime)).forEach(trip -> {
+            List<CampusDataStore.TripItem> assignments = CampusDataStore.assignedBuses(trip);
+            int capacity = assignments.stream().map(item -> item.busPlate)
+                    .map(CampusDataStore::findBus).filter(java.util.Objects::nonNull)
+                    .mapToInt(bus -> bus.capacity).sum();
             int sold = CampusDataStore.seatsBooked(trip);
-            model.addRow(new Object[]{trip.departureTime.format(INPUT_TIME), trip.endTime.format(INPUT_TIME),
-                    trip.returnTime.format(INPUT_TIME), typeLabel(trip.tripType), trip.routeSummary,
-                    trip.busPlate, trip.driverName, capacity, sold, Math.max(0, capacity - sold), trip.status});
+            String plates = assignments.stream().map(item -> item.busPlate).distinct()
+                    .reduce((first, second) -> first + ", " + second).orElse("No buses");
+            String drivers = assignments.stream().map(item -> item.driverName).distinct()
+                    .reduce((first, second) -> first + ", " + second).orElse("No drivers");
+            model.addRow(new Object[]{trip.groupId, trip.departureTime.format(INPUT_TIME),
+                    trip.endTime.format(INPUT_TIME), trip.returnTime.format(INPUT_TIME), typeLabel(trip.tripType),
+                    trip.routeSummary, plates, drivers, capacity, sold, CampusDataStore.remainingSeats(trip),
+                    statusLabel(trip.status)});
         });
         applyFilters();
     }
@@ -104,11 +120,8 @@ public class TripsFrame extends JFrame {
         int selected = table.getSelectedRow();
         if (selected < 0) return null;
         int row = table.convertRowIndexToModel(selected);
-        String departure = String.valueOf(model.getValueAt(row, 0));
-        String route = String.valueOf(model.getValueAt(row, 4));
-        String plate = String.valueOf(model.getValueAt(row, 5));
-        return CampusDataStore.trips.stream().filter(trip -> trip.departureTime.format(INPUT_TIME).equals(departure)
-                && trip.routeSummary.equals(route) && trip.busPlate.equals(plate)).findFirst().orElse(null);
+        String groupId = String.valueOf(model.getValueAt(row, 0));
+        return CampusDataStore.trips.stream().filter(trip -> trip.groupId.equals(groupId)).findFirst().orElse(null);
     }
 
     private void scheduleTrip() {
@@ -123,9 +136,18 @@ public class TripsFrame extends JFrame {
         JComboBox<CampusDataStore.RouteItem> route = new JComboBox<>();
         CampusDataStore.routes.forEach(route::addItem);
         UITheme.styleCombo(route);
-        JComboBox<CampusDataStore.BusItem> bus = new JComboBox<>();
-        UITheme.styleCombo(bus);
-        JLabel driver = UITheme.label("Choose a bus");
+        JList<CampusDataStore.BusItem> buses = new JList<>();
+        buses.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+        buses.setFont(UITheme.BODY_FONT);
+        buses.setVisibleRowCount(4);
+        buses.setCellRenderer((list, value, index, selected, focused) -> {
+            JLabel label = new JLabel(value.plateNumber + " · " + value.driverName + " · " + value.capacity + " seats");
+            label.setFont(UITheme.BODY_FONT);
+            label.setOpaque(true);
+            label.setBackground(selected ? UITheme.ACCENT : UITheme.BACKGROUND);
+            label.setForeground(UITheme.TEXT);
+            return label;
+        });
         LocalDateTime suggested = LocalDateTime.now().plusDays(1).withHour(8).withMinute(0).withSecond(0).withNano(0);
         JTextField departure = UITheme.textField();
         JTextField arrival = UITheme.textField();
@@ -140,36 +162,33 @@ public class TripsFrame extends JFrame {
             var selectedRoute = (CampusDataStore.RouteItem) route.getSelectedItem();
             LocalDateTime requestedStart = parseTimeOrNull(departure.getText());
             LocalDateTime requestedReturn = parseTimeOrNull(busAvailable.getText());
-            Object prior = bus.getSelectedItem();
-            bus.removeAllItems();
+            List<CampusDataStore.BusItem> prior = buses.getSelectedValuesList();
+            List<CampusDataStore.BusItem> available = new ArrayList<>();
             for (var candidate : CampusDataStore.buses) {
                 boolean routeMatches = "Unassigned".equals(candidate.assignedRoute)
                         || selectedRoute != null && selectedRoute.summary().equals(candidate.assignedRoute);
                 boolean timeAvailable = requestedStart == null || requestedReturn == null
                         || CampusController.isTripSlotAvailable(candidate.plateNumber, candidate.driverName,
                         requestedStart, requestedReturn);
-                if ("ACTIVE".equals(candidate.status) && routeMatches && timeAvailable) bus.addItem(candidate);
+                if ("ACTIVE".equals(candidate.status) && routeMatches && timeAvailable) available.add(candidate);
             }
-            if (prior instanceof CampusDataStore.BusItem old) {
-                for (int i = 0; i < bus.getItemCount(); i++) {
-                    if (bus.getItemAt(i).plateNumber.equals(old.plateNumber)) bus.setSelectedIndex(i);
+            buses.setListData(available.toArray(CampusDataStore.BusItem[]::new));
+            List<Integer> selectedIndices = new ArrayList<>();
+            for (int i = 0; i < available.size(); i++) {
+                for (CampusDataStore.BusItem old : prior) {
+                    if (available.get(i) == old) selectedIndices.add(i);
                 }
             }
-            var selectedBus = (CampusDataStore.BusItem) bus.getSelectedItem();
-            driver.setText(selectedBus == null ? "No driver assigned" : "Driver: " + selectedBus.driverName);
+            buses.setSelectedIndices(selectedIndices.stream().mapToInt(Integer::intValue).toArray());
         };
         route.addActionListener(event -> refreshBuses.run());
-        bus.addActionListener(event -> {
-            var selectedBus = (CampusDataStore.BusItem) bus.getSelectedItem();
-            driver.setText(selectedBus == null ? "No driver assigned" : "Driver: " + selectedBus.driverName);
-        });
         addRefreshListener(departure, refreshBuses);
         addRefreshListener(busAvailable, refreshBuses);
         refreshBuses.run();
         JPanel form = new JPanel(new GridLayout(0, 2, 10, 10));
         form.add(UITheme.label("Route")); form.add(route);
-        form.add(UITheme.label("Bus")); form.add(bus);
-        form.add(UITheme.label("Assigned driver")); form.add(driver);
+        form.add(UITheme.label("Buses (select one or more)"));
+        form.add(new JScrollPane(buses));
         form.add(UITheme.label("Start (yyyy-MM-dd HH:mm)")); form.add(departure);
         form.add(UITheme.label("Estimated arrival (yyyy-MM-dd HH:mm)")); form.add(arrival);
         form.add(UITheme.label("Bus available / return (yyyy-MM-dd HH:mm)")); form.add(busAvailable);
@@ -178,9 +197,10 @@ public class TripsFrame extends JFrame {
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (result != JOptionPane.OK_OPTION) return;
         var selectedRoute = (CampusDataStore.RouteItem) route.getSelectedItem();
-        var selectedBus = (CampusDataStore.BusItem) bus.getSelectedItem();
-        if (selectedRoute == null || selectedBus == null || "Unassigned".equals(selectedBus.driverName)) {
-            UITheme.showError(this, "Choose a route and an active bus with an assigned driver.");
+        List<CampusDataStore.BusItem> selectedBuses = buses.getSelectedValuesList();
+        if (selectedRoute == null || selectedBuses.isEmpty()
+                || selectedBuses.stream().anyMatch(bus -> "Unassigned".equals(bus.driverName))) {
+            UITheme.showError(this, "Choose a route and at least one active bus with an assigned driver.");
             return;
         }
         LocalDateTime startTime;
@@ -198,13 +218,14 @@ public class TripsFrame extends JFrame {
             UITheme.showError(this, "Enter a future start, an arrival after the start, and a bus-available time after arrival. Use yyyy-MM-dd HH:mm.");
             return;
         }
-        var trip = new CampusDataStore.TripItem(0, selectedRoute.summary(), selectedBus.plateNumber,
-                selectedBus.driverName, startTime, endTime, returnTime,
-                "Return".equals(tripType.getSelectedItem())
-                        ? CampusDataStore.TripItem.RETURN : CampusDataStore.TripItem.ONE_WAY,
-                "SCHEDULED");
-        if (!CampusController.addTrip(trip)) {
-            showControllerError("This bus or driver is unavailable for part of that time, or the assignment is inactive.");
+        String type = "Return".equals(tripType.getSelectedItem())
+                ? CampusDataStore.TripItem.RETURN : CampusDataStore.TripItem.ONE_WAY;
+        List<CampusDataStore.TripItem> assignments = selectedBuses.stream()
+                .map(bus -> new CampusDataStore.TripItem(0, selectedRoute.summary(), bus.plateNumber,
+                        bus.driverName, startTime, endTime, returnTime, type, "SCHEDULED"))
+                .toList();
+        if (!CampusController.addTrips(assignments)) {
+            showControllerError("A selected bus or driver is unavailable during this trip, or an assignment is inactive.");
             return;
         }
         refresh();
@@ -261,17 +282,28 @@ public class TripsFrame extends JFrame {
         List<RowFilter<DefaultTableModel, Integer>> filters = new ArrayList<>();
         String type = (String) typeFilter.getSelectedItem();
         if (type != null && !"All types".equals(type)) {
-            filters.add(RowFilter.regexFilter("^" + Pattern.quote(type) + "$", 3));
+            filters.add(RowFilter.regexFilter("^" + Pattern.quote(type) + "$", 4));
         }
         String status = (String) statusFilter.getSelectedItem();
         if (status != null && !"All statuses".equals(status)) {
-            filters.add(RowFilter.regexFilter("^" + Pattern.quote(status) + "$", 10));
+            filters.add(RowFilter.regexFilter("^" + Pattern.quote(status) + "$", 11));
         }
         sorter.setRowFilter(filters.isEmpty() ? null : RowFilter.andFilter(filters));
     }
 
     private static String typeLabel(String tripType) {
         return CampusDataStore.TripItem.RETURN.equals(tripType) ? "Return" : "One-way";
+    }
+
+    private static String statusLabel(String status) {
+        return switch (status) {
+            case "SCHEDULED" -> "Scheduled — waiting to start";
+            case "BOARDING" -> "Boarding — accepting passengers";
+            case "DEPARTED" -> "On the way — departed";
+            case "COMPLETED" -> "Completed — arrived";
+            case "CANCELLED" -> "Cancelled — will not run";
+            default -> status;
+        };
     }
 
     private void advanceStatus() {

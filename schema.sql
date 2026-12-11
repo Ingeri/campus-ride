@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS buses (
 
 CREATE TABLE IF NOT EXISTS trips (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  trip_group_id CHAR(64) NOT NULL,
   route_id INT UNSIGNED NOT NULL,
   bus_id INT UNSIGNED NOT NULL,
   driver_id INT UNSIGNED NOT NULL,
@@ -51,6 +52,7 @@ CREATE TABLE IF NOT EXISTS trips (
     ON UPDATE CASCADE ON DELETE RESTRICT,
   UNIQUE KEY uq_bus_departure (bus_id, departure_at),
   UNIQUE KEY uq_driver_departure (driver_id, departure_at),
+  INDEX idx_trip_group (trip_group_id),
   INDEX idx_trip_route_departure (route_id, departure_at),
   INDEX idx_trip_bus (bus_id)
 ) ENGINE=InnoDB;

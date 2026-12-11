@@ -44,6 +44,7 @@ FROM (
 
 CREATE TABLE trips (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  trip_group_id CHAR(64) NOT NULL,
   route_id INT UNSIGNED NOT NULL,
   bus_id INT UNSIGNED NOT NULL,
   driver_id INT UNSIGNED NOT NULL,
@@ -60,6 +61,7 @@ CREATE TABLE trips (
     ON UPDATE CASCADE ON DELETE RESTRICT,
   UNIQUE KEY uq_bus_departure (bus_id, departure_at),
   UNIQUE KEY uq_driver_departure (driver_id, departure_at),
+  INDEX idx_trip_group (trip_group_id),
   INDEX idx_trip_route_departure (route_id, departure_at),
   INDEX idx_trip_bus (bus_id)
 ) ENGINE=InnoDB;
@@ -92,11 +94,14 @@ CROSS JOIN (SELECT 0 d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 
 CROSS JOIN (SELECT 0 d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
             UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) units;
 
-INSERT INTO trips(route_id, bus_id, driver_id, departure_at, end_at, return_at, status)
-SELECT history.route_id, history.bus_id, history.driver_id,
-       DATE_SUB(TIMESTAMP(CURDATE(), '08:00:00'), INTERVAL history.history_order DAY),
-       DATE_ADD(DATE_SUB(TIMESTAMP(CURDATE(), '08:00:00'), INTERVAL history.history_order DAY), INTERVAL 1 HOUR),
-       DATE_ADD(DATE_SUB(TIMESTAMP(CURDATE(), '08:00:00'), INTERVAL history.history_order DAY), INTERVAL 90 MINUTE),
+INSERT INTO trips(trip_group_id, route_id, bus_id, driver_id, departure_at, end_at, return_at, status)
+SELECT SHA2(CONCAT_WS('|', history.route_id, departure.departure_at,
+                      DATE_ADD(departure.departure_at, INTERVAL 1 HOUR),
+                      DATE_ADD(departure.departure_at, INTERVAL 90 MINUTE), 'ONE_WAY', 'COMPLETED'), 256),
+       history.route_id, history.bus_id, history.driver_id,
+       departure.departure_at,
+       DATE_ADD(departure.departure_at, INTERVAL 1 HOUR),
+       DATE_ADD(departure.departure_at, INTERVAL 90 MINUTE),
        'COMPLETED'
 FROM (
   SELECT legacy.bus_id, legacy.route_id, legacy.driver_id,
@@ -113,16 +118,19 @@ FROM (
     JOIN migration_numbers numbers ON numbers.n <= old_bus.recorded_trips
   ) legacy
 ) history
+CROSS JOIN LATERAL (
+  SELECT DATE_SUB(TIMESTAMP(CURDATE(), '08:00:00'), INTERVAL history.history_order DAY) AS departure_at
+) departure
 WHERE history.route_id IS NOT NULL;
 
-INSERT INTO trips(route_id, bus_id, driver_id, departure_at, end_at, return_at, status)
-SELECT numbered.route_id, numbered.bus_id, numbered.driver_id,
-       DATE_ADD(TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '08:00:00'),
-                INTERVAL ((numbered.departure_number - 1) * 3) HOUR),
-       DATE_ADD(DATE_ADD(TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '08:00:00'),
-                         INTERVAL ((numbered.departure_number - 1) * 3) HOUR), INTERVAL 1 HOUR),
-       DATE_ADD(DATE_ADD(TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '08:00:00'),
-                         INTERVAL ((numbered.departure_number - 1) * 3) HOUR), INTERVAL 90 MINUTE),
+INSERT INTO trips(trip_group_id, route_id, bus_id, driver_id, departure_at, end_at, return_at, status)
+SELECT SHA2(CONCAT_WS('|', numbered.route_id, departure.departure_at,
+                      DATE_ADD(departure.departure_at, INTERVAL 1 HOUR),
+                      DATE_ADD(departure.departure_at, INTERVAL 90 MINUTE), 'ONE_WAY', 'SCHEDULED'), 256),
+       numbered.route_id, numbered.bus_id, numbered.driver_id,
+       departure.departure_at,
+       DATE_ADD(departure.departure_at, INTERVAL 1 HOUR),
+       DATE_ADD(departure.departure_at, INTERVAL 90 MINUTE),
        'SCHEDULED'
 FROM (
   SELECT assignments.bus_id, assignments.route_id, assignments.driver_id,
@@ -134,7 +142,11 @@ FROM (
     JOIN buses_legacy old ON old.plate_number = bus.plate_number
     JOIN drivers driver ON driver.full_name = old.driver_name
   ) assignments
-) numbered;
+) numbered
+CROSS JOIN LATERAL (
+  SELECT DATE_ADD(TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '08:00:00'),
+                  INTERVAL ((numbered.departure_number - 1) * 3) HOUR) AS departure_at
+) departure;
 
 CREATE TABLE bookings (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

@@ -127,10 +127,11 @@ public class ViewBookingsFrame extends JFrame {
         role.setSelectedItem(booking.passengerRole);
         UITheme.styleCombo(role);
         JComboBox<CampusDataStore.TripItem> trip = new JComboBox<>();
-        for (CampusDataStore.TripItem item : CampusDataStore.trips) {
-            if ("SCHEDULED".equals(item.status) || "BOARDING".equals(item.status) || item == booking.trip) trip.addItem(item);
+        for (CampusDataStore.TripItem item : CampusDataStore.tripGroups()) {
+            if ("SCHEDULED".equals(item.status) || "BOARDING".equals(item.status)
+                    || booking.trip != null && item.groupId.equals(booking.trip.groupId)) trip.addItem(item);
         }
-        trip.setSelectedItem(booking.trip);
+        selectGroup(trip, booking.trip);
         UITheme.styleCombo(trip);
         JComboBox<CampusDataStore.TripItem> returnTrip = new JComboBox<>();
         UITheme.styleCombo(returnTrip);
@@ -146,7 +147,7 @@ public class ViewBookingsFrame extends JFrame {
                 for (var option : CampusDataStore.possibleReturnTrips(outbound)) returnTrip.addItem(option);
                 if (previous instanceof CampusDataStore.TripItem old) {
                     for (int i = 0; i < returnTrip.getItemCount(); i++) {
-                        if (returnTrip.getItemAt(i) == old) returnTrip.setSelectedIndex(i);
+                        if (returnTrip.getItemAt(i).groupId.equals(old.groupId)) returnTrip.setSelectedIndex(i);
                     }
                 }
             }
@@ -155,7 +156,7 @@ public class ViewBookingsFrame extends JFrame {
         trip.addActionListener(event -> refreshReturns.run());
         roundTrip.addActionListener(event -> refreshReturns.run());
         refreshReturns.run();
-        if (booking.returnTrip != null) returnTrip.setSelectedItem(booking.returnTrip);
+        if (booking.returnTrip != null) selectGroup(returnTrip, booking.returnTrip);
         JPanel form = new JPanel(new GridBagLayout());
         GridBagConstraints gc = new GridBagConstraints();
         gc.insets = new Insets(7, 7, 7, 7);
@@ -185,9 +186,16 @@ public class ViewBookingsFrame extends JFrame {
             return;
         }
         int available = CampusDataStore.remainingSeats(selectedTrip)
-                + (booking.trip == selectedTrip || booking.returnTrip == selectedTrip ? booking.seats : 0);
+                + (sameGroup(booking.trip, selectedTrip) || sameGroup(booking.returnTrip, selectedTrip)
+                ? booking.seats : 0);
         if (seatCount > available) {
             UITheme.showError(this, "Only " + available + " seat(s) remain on the selected departure.");
+            return;
+        }
+        int largestOutbound = CampusDataStore.largestAvailableBusCapacity(selectedTrip)
+                + (sameGroup(booking.trip, selectedTrip) ? booking.seats : 0);
+        if (seatCount > largestOutbound) {
+            UITheme.showError(this, "The booking must fit on one bus. Choose fewer seats or another trip.");
             return;
         }
         if (roundTrip.isSelected() && selectedReturn == null) {
@@ -195,9 +203,15 @@ public class ViewBookingsFrame extends JFrame {
             return;
         }
         int returnAvailable = selectedReturn == null ? Integer.MAX_VALUE : CampusDataStore.remainingSeats(selectedReturn)
-                + (booking.returnTrip == selectedReturn || booking.trip == selectedReturn ? booking.seats : 0);
+                + (sameGroup(booking.returnTrip, selectedReturn) || sameGroup(booking.trip, selectedReturn)
+                ? booking.seats : 0);
         if (seatCount > returnAvailable) {
             UITheme.showError(this, "The return trip does not have enough seats remaining.");
+            return;
+        }
+        if (selectedReturn != null && seatCount > CampusDataStore.largestAvailableBusCapacity(selectedReturn)
+                + (sameGroup(booking.returnTrip, selectedReturn) ? booking.seats : 0)) {
+            UITheme.showError(this, "The return booking must fit on one bus. Choose fewer seats or another return trip.");
             return;
         }
         if (!CampusController.updateBooking(booking, passenger.getText().trim(), (String) role.getSelectedItem(),
@@ -228,6 +242,21 @@ public class ViewBookingsFrame extends JFrame {
         panel.add(UITheme.label(label), gc);
         gc.gridx = 1;
         panel.add(field, gc);
+    }
+
+    private static boolean sameGroup(CampusDataStore.TripItem first, CampusDataStore.TripItem second) {
+        return first != null && second != null && first.groupId.equals(second.groupId);
+    }
+
+    private static void selectGroup(JComboBox<CampusDataStore.TripItem> combo,
+                                    CampusDataStore.TripItem assignment) {
+        if (assignment == null) return;
+        for (int i = 0; i < combo.getItemCount(); i++) {
+            if (combo.getItemAt(i).groupId.equals(assignment.groupId)) {
+                combo.setSelectedIndex(i);
+                return;
+            }
+        }
     }
 
     private void goHome() {

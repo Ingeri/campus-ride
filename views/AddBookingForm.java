@@ -27,7 +27,7 @@ public class AddBookingForm extends JFrame {
     private final JTextField seatsField = UITheme.textField();
     private final javax.swing.JCheckBox roundTripBox = UITheme.checkBox("Round trip");
     private final JLabel farePreview = new JLabel("Estimated fare: 0 RWF");
-    private final JLabel tripInfo = new JLabel("Choose a scheduled departure to see availability.");
+    private final JLabel tripInfo = new JLabel("Choose a trip; the app will assign a bus with enough seats.");
     private final javax.swing.JRadioButton[] roleButtons = {
             UITheme.radioButton("Student (20% discount)"),
             UITheme.radioButton("Lecturer (15% discount)"),
@@ -50,11 +50,10 @@ public class AddBookingForm extends JFrame {
         header.add(UITheme.title("Book a campus trip"), BorderLayout.WEST);
         add(header, BorderLayout.NORTH);
 
-        for (CampusDataStore.TripItem trip : CampusDataStore.trips) {
-            CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
+        for (CampusDataStore.TripItem trip : CampusDataStore.tripGroups()) {
             if (("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status))
                     && trip.departureTime.isAfter(java.time.LocalDateTime.now())
-                    && bus != null && "ACTIVE".equals(bus.status)) tripCombo.addItem(trip);
+                    && CampusDataStore.remainingSeats(trip) > 0) tripCombo.addItem(trip);
         }
         UITheme.styleCombo(tripCombo);
         UITheme.styleCombo(returnTripCombo);
@@ -169,9 +168,11 @@ public class AddBookingForm extends JFrame {
         }
         int remaining = CampusDataStore.remainingSeats(trip);
         CampusDataStore.RouteItem route = CampusDataStore.findRoute(trip.routeSummary);
-        String info = "Bus " + trip.busPlate + " · Driver " + trip.driverName + " · "
+        int busCount = CampusDataStore.assignedBuses(trip).size();
+        String info = busCount + (busCount == 1 ? " bus" : " buses") + " on this trip · "
                 + trip.departureTime.format(java.time.format.DateTimeFormatter.ofPattern("EEE, dd MMM yyyy 'at' HH:mm"))
-                + " · " + remaining + " seat(s) remaining";
+                + " · " + remaining + " seat(s) across the trip · up to "
+                + CampusDataStore.largestAvailableBusCapacity(trip) + " on one bus (assigned automatically)";
         if (returnTrip != null) info += " | Return: " + returnTrip.departureTime.format(
                 java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm")) + " · "
                 + CampusDataStore.remainingSeats(returnTrip) + " seats left";
@@ -193,7 +194,7 @@ public class AddBookingForm extends JFrame {
             return;
         }
         if (trip == null) {
-            UITheme.showError(this, "Schedule a future trip with an active bus and driver before taking bookings.");
+            UITheme.showError(this, "Schedule a future trip with at least one active bus and driver before taking bookings.");
             return;
         }
         if (seats <= 0) {
@@ -205,6 +206,12 @@ public class AddBookingForm extends JFrame {
             UITheme.showError(this, "Only " + available + " seat(s) remain for this departure.");
             return;
         }
+        int maxOnOneBus = CampusDataStore.largestAvailableBusCapacity(trip);
+        if (seats > maxOnOneBus) {
+            UITheme.showError(this, "One booking must fit on one bus. The largest available bus has "
+                    + maxOnOneBus + " seat(s) free.");
+            return;
+        }
         CampusDataStore.TripItem returnTrip = roundTripBox.isSelected()
                 ? (CampusDataStore.TripItem) returnTripCombo.getSelectedItem() : null;
         if (roundTripBox.isSelected() && returnTrip == null) {
@@ -213,6 +220,10 @@ public class AddBookingForm extends JFrame {
         }
         if (returnTrip != null && seats > CampusDataStore.remainingSeats(returnTrip)) {
             UITheme.showError(this, "The return departure does not have enough seats remaining.");
+            return;
+        }
+        if (returnTrip != null && seats > CampusDataStore.largestAvailableBusCapacity(returnTrip)) {
+            UITheme.showError(this, "The return booking must fit on one bus. Choose fewer seats or another return trip.");
             return;
         }
         CampusDataStore.RouteItem route = CampusDataStore.findRoute(trip.routeSummary);

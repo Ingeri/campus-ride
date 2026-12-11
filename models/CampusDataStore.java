@@ -2,6 +2,9 @@ package models;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -85,6 +88,7 @@ public final class CampusDataStore {
         public static final String RETURN = "RETURN";
 
         public int id;
+        public String groupId;
         public String routeSummary;
         public String busPlate;
         public String driverName;
@@ -103,7 +107,15 @@ public final class CampusDataStore {
         public TripItem(int id, String routeSummary, String busPlate, String driverName,
                         LocalDateTime departureTime, LocalDateTime endTime, LocalDateTime returnTime,
                         String tripType, String status) {
+            this(id, UUID.randomUUID().toString(), routeSummary, busPlate, driverName,
+                    departureTime, endTime, returnTime, tripType, status);
+        }
+
+        public TripItem(int id, String groupId, String routeSummary, String busPlate, String driverName,
+                        LocalDateTime departureTime, LocalDateTime endTime, LocalDateTime returnTime,
+                        String tripType, String status) {
             this.id = id;
+            this.groupId = groupId;
             this.routeSummary = routeSummary;
             this.busPlate = busPlate;
             this.driverName = driverName;
@@ -115,9 +127,10 @@ public final class CampusDataStore {
         }
 
         @Override public String toString() {
+            int busCount = assignedBuses(this).size();
             return departureTime.format(DateTimeFormatter.ofPattern("EEE, dd MMM · HH:mm")) + "–"
                     + endTime.format(DateTimeFormatter.ofPattern("HH:mm")) + " | "
-                    + routeSummary + " | " + busPlate + " | " + driverName;
+                    + routeSummary + " | " + busCount + (busCount == 1 ? " bus" : " buses");
         }
     }
 
@@ -199,11 +212,17 @@ public final class CampusDataStore {
 
         LocalDateTime firstDeparture = LocalDateTime.now().plusDays(1).withHour(8).withMinute(0).withSecond(0).withNano(0);
         int tripId = 1;
+        Map<String, String> groupIds = new LinkedHashMap<>();
         for (BusItem bus : buses) {
-            TripItem first = new TripItem(tripId++, bus.assignedRoute, bus.plateNumber, bus.driverName,
-                    firstDeparture, "SCHEDULED");
-            TripItem second = new TripItem(tripId++, bus.assignedRoute, bus.plateNumber, bus.driverName,
-                    firstDeparture.plusHours(4), "SCHEDULED");
+            String firstKey = bus.assignedRoute + "|" + firstDeparture;
+            LocalDateTime secondDeparture = firstDeparture.plusHours(4);
+            String secondKey = bus.assignedRoute + "|" + secondDeparture;
+            String firstGroup = groupIds.computeIfAbsent(firstKey, ignored -> UUID.randomUUID().toString());
+            String secondGroup = groupIds.computeIfAbsent(secondKey, ignored -> UUID.randomUUID().toString());
+            TripItem first = new TripItem(tripId++, firstGroup, bus.assignedRoute, bus.plateNumber, bus.driverName, firstDeparture,
+                    firstDeparture.plusHours(1), firstDeparture.plusMinutes(90), TripItem.ONE_WAY, "SCHEDULED");
+            TripItem second = new TripItem(tripId++, secondGroup, bus.assignedRoute, bus.plateNumber, bus.driverName, secondDeparture,
+                    secondDeparture.plusHours(1), secondDeparture.plusMinutes(90), TripItem.ONE_WAY, "SCHEDULED");
             trips.add(first);
             trips.add(second);
         }
@@ -262,13 +281,40 @@ public final class CampusDataStore {
     }
 
     public static int seatsBooked(TripItem trip) {
-        return bookings.stream().filter(booking -> booking.trip == trip || booking.returnTrip == trip)
+        return bookings.stream().filter(booking -> booking.trip != null && booking.trip.groupId.equals(trip.groupId)
+                        || booking.returnTrip != null && booking.returnTrip.groupId.equals(trip.groupId))
                 .mapToInt(booking -> booking.seats).sum();
     }
 
     public static int remainingSeats(TripItem trip) {
+        int capacity = assignedBuses(trip).stream().mapToInt(item -> {
+            BusItem bus = findBus(item.busPlate);
+            return bus == null || !"ACTIVE".equals(bus.status) ? 0 : bus.capacity;
+        }).sum();
+        return Math.max(0, capacity - seatsBooked(trip));
+    }
+
+    public static List<TripItem> assignedBuses(TripItem trip) {
+        return trips.stream().filter(item -> item.groupId.equals(trip.groupId)).toList();
+    }
+
+    public static List<TripItem> tripGroups() {
+        Map<String, TripItem> groups = new LinkedHashMap<>();
+        for (TripItem trip : trips) groups.putIfAbsent(trip.groupId, trip);
+        return List.copyOf(groups.values());
+    }
+
+    public static int remainingSeatsOnBus(TripItem trip) {
         BusItem bus = findBus(trip.busPlate);
-        return bus == null ? 0 : Math.max(0, bus.capacity - seatsBooked(trip));
+        if (bus == null || !"ACTIVE".equals(bus.status)) return 0;
+        int booked = bookings.stream()
+                .filter(booking -> booking.trip == trip || booking.returnTrip == trip)
+                .mapToInt(booking -> booking.seats).sum();
+        return Math.max(0, bus.capacity - booked);
+    }
+
+    public static int largestAvailableBusCapacity(TripItem trip) {
+        return assignedBuses(trip).stream().mapToInt(CampusDataStore::remainingSeatsOnBus).max().orElse(0);
     }
 
     public static List<TripItem> possibleReturnTrips(TripItem outbound) {
@@ -277,7 +323,7 @@ public final class CampusDataStore {
         RouteItem reverse = routes.stream().filter(route -> route.from.equals(outboundRoute.to)
                 && route.to.equals(outboundRoute.from)).findFirst().orElse(null);
         if (reverse == null) return List.of();
-        return trips.stream().filter(trip -> trip.routeSummary.equals(reverse.summary())
+        return tripGroups().stream().filter(trip -> trip.routeSummary.equals(reverse.summary())
                 && trip.departureTime.isAfter(outbound.departureTime)
                 && trip.departureTime.isAfter(LocalDateTime.now())
                 && ("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status))

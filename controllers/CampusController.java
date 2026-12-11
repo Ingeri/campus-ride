@@ -8,6 +8,9 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 /** Coordinates application startup and persistence for the Swing views. */
 public final class CampusController {
@@ -26,7 +29,8 @@ public final class CampusController {
         if (!databaseAvailable) {
             persistenceError = "Cannot connect to the Campus Ride database. Check that MySQL is running and "
                     + "CAMPUS_DB_URL, CAMPUS_DB_USER, and CAMPUS_DB_PASSWORD are configured, and that schema.sql "
-                    + "has been imported. For an existing database, run migration_v3.sql. Then restart the app.";
+                    + "has been imported. For an existing database, run the required migration scripts. "
+                    + "Then restart the app.";
             System.err.println(persistenceError);
         } else if (completeDueTrips()) {
             SwingUtilities.invokeLater(CampusController::startCompletionMonitor);
@@ -145,24 +149,66 @@ public final class CampusController {
     }
 
     public static synchronized boolean addTrip(CampusDataStore.TripItem trip) {
+        return addTrips(List.of(trip));
+    }
+
+    public static synchronized boolean addTrips(List<CampusDataStore.TripItem> newTrips) {
         if (!ensureDatabase()) return false;
         if (!completeDueTrips()) return false;
+        if (newTrips.isEmpty()) return false;
         LocalDateTime now = LocalDateTime.now();
-        CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
-        if (bus == null || !"ACTIVE".equals(bus.status)) return false;
-        CampusDataStore.DriverItem driver = CampusDataStore.drivers.stream()
-                .filter(item -> item.fullName.equals(trip.driverName)).findFirst().orElse(null);
-        if (driver == null || !"ACTIVE".equals(driver.status)
-                || !trip.departureTime.isAfter(now)
-                || !trip.endTime.isAfter(trip.departureTime)
-                || !trip.returnTime.isAfter(trip.endTime)
-                || !(CampusDataStore.TripItem.ONE_WAY.equals(trip.tripType)
-                || CampusDataStore.TripItem.RETURN.equals(trip.tripType))) return false;
-        if ((!"Unassigned".equals(bus.assignedRoute) && !trip.routeSummary.equals(bus.assignedRoute))
-                || !trip.driverName.equals(bus.driverName)) return false;
-        if (!isTripSlotAvailable(trip.busPlate, trip.driverName, trip.departureTime, trip.returnTime)) return false;
-        if ("Unassigned".equals(bus.assignedRoute)) bus.assignedRoute = trip.routeSummary;
-        CampusDataStore.trips.add(trip);
+        CampusDataStore.TripItem schedule = newTrips.get(0);
+        if (!schedule.departureTime.isAfter(now) || !schedule.endTime.isAfter(schedule.departureTime)
+                || !schedule.returnTime.isAfter(schedule.endTime)
+                || !(CampusDataStore.TripItem.ONE_WAY.equals(schedule.tripType)
+                || CampusDataStore.TripItem.RETURN.equals(schedule.tripType))) return false;
+        List<String> assignedPlates = new ArrayList<>();
+        List<String> assignedDrivers = new ArrayList<>();
+        CampusDataStore.TripItem matchingGroup = CampusDataStore.tripGroups().stream()
+                .filter(existing -> existing.routeSummary.equals(schedule.routeSummary)
+                        && existing.departureTime.equals(schedule.departureTime)
+                        && existing.endTime.equals(schedule.endTime)
+                        && existing.returnTime.equals(schedule.returnTime)
+                        && existing.tripType.equals(schedule.tripType)
+                        && !"CANCELLED".equals(existing.status))
+                .findFirst().orElse(null);
+        String groupId = matchingGroup == null ? UUID.randomUUID().toString() : matchingGroup.groupId;
+        String groupStatus = matchingGroup == null ? "SCHEDULED" : matchingGroup.status;
+        for (CampusDataStore.TripItem trip : newTrips) {
+            if (!trip.routeSummary.equals(schedule.routeSummary)
+                    || !trip.departureTime.equals(schedule.departureTime)
+                    || !trip.endTime.equals(schedule.endTime)
+                    || !trip.returnTime.equals(schedule.returnTime)
+                    || !trip.tripType.equals(schedule.tripType)) return false;
+            CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
+            if (bus == null || !"ACTIVE".equals(bus.status)
+                    || !("Unassigned".equals(bus.assignedRoute) || trip.routeSummary.equals(bus.assignedRoute))
+                    || !trip.driverName.equals(bus.driverName)
+                    || assignedPlates.contains(trip.busPlate) || assignedDrivers.contains(trip.driverName)
+                    || !isTripSlotAvailable(trip.busPlate, trip.driverName, trip.departureTime, trip.returnTime)) {
+                return false;
+            }
+            CampusDataStore.DriverItem driver = CampusDataStore.drivers.stream()
+                    .filter(item -> item.fullName.equals(trip.driverName)).findFirst().orElse(null);
+            if (driver == null || !"ACTIVE".equals(driver.status)) return false;
+            trip.groupId = groupId;
+            trip.status = groupStatus;
+            assignedPlates.add(trip.busPlate);
+            assignedDrivers.add(trip.driverName);
+        }
+        for (int i = 0; i < newTrips.size(); i++) {
+            for (int j = i + 1; j < newTrips.size(); j++) {
+                CampusDataStore.TripItem first = newTrips.get(i);
+                CampusDataStore.TripItem second = newTrips.get(j);
+                if ((first.busPlate.equals(second.busPlate) || first.driverName.equals(second.driverName))
+                        && tripsOverlap(first, second.departureTime, second.returnTime)) return false;
+            }
+        }
+        for (CampusDataStore.TripItem trip : newTrips) {
+            CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
+            if ("Unassigned".equals(bus.assignedRoute)) bus.assignedRoute = trip.routeSummary;
+        }
+        CampusDataStore.trips.addAll(newTrips);
         return saveChanges();
     }
 
@@ -181,12 +227,14 @@ public final class CampusController {
         LocalDateTime now = LocalDateTime.now();
         if ("DEPARTED".equals(status) && trip.departureTime.isAfter(now)) return false;
         if ("COMPLETED".equals(status) && trip.endTime.isAfter(now)) return false;
+        List<CampusDataStore.TripItem> assignments = CampusDataStore.assignedBuses(trip);
         if ("CANCELLED".equals(status) && CampusDataStore.seatsBooked(trip) > 0) return false;
         if ("CANCELLED".equals(status) && ("COMPLETED".equals(trip.status) || "CANCELLED".equals(trip.status))) return false;
-        trip.status = status;
+        assignments.forEach(item -> item.status = status);
         if ("COMPLETED".equals(status)) {
-            CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
-            if (bus != null) bus.recordedTrips = CampusDataStore.completedTripCount(bus.plateNumber);
+            assignments.stream().map(item -> CampusDataStore.findBus(item.busPlate))
+                    .filter(java.util.Objects::nonNull)
+                    .forEach(bus -> bus.recordedTrips = CampusDataStore.completedTripCount(bus.plateNumber));
         }
         return saveChanges();
     }
@@ -194,19 +242,22 @@ public final class CampusController {
     public static synchronized boolean addBooking(CampusDataStore.BookingItem booking) {
         if (!ensureDatabase()) return false;
         if (!completeDueTrips()) return false;
-        if (booking.trip == null || !("SCHEDULED".equals(booking.trip.status) || "BOARDING".equals(booking.trip.status))) return false;
-        CampusDataStore.BusItem bus = CampusDataStore.findBus(booking.trip.busPlate);
-        if (bus == null || !"ACTIVE".equals(bus.status)
-                || booking.trip.departureTime.isBefore(java.time.LocalDateTime.now())) return false;
-        if (booking.seats <= 0 || booking.seats > CampusDataStore.remainingSeats(booking.trip)) return false;
-        if (booking.roundTrip != (booking.returnTrip != null) || booking.returnTrip == booking.trip) return false;
-        if (booking.returnTrip != null) {
-            CampusDataStore.BusItem returnBus = CampusDataStore.findBus(booking.returnTrip.busPlate);
-            if (!CampusDataStore.possibleReturnTrips(booking.trip).contains(booking.returnTrip)
-                    || returnBus == null || !"ACTIVE".equals(returnBus.status)
-                    || booking.seats > CampusDataStore.remainingSeats(booking.returnTrip)) return false;
-        }
-        booking.totalFare = CampusDataStore.bookingFare(booking.trip, booking.returnTrip,
+        CampusDataStore.TripItem outboundGroup = booking.trip;
+        CampusDataStore.TripItem returnGroup = booking.returnTrip;
+        if (!canBookOnGroup(outboundGroup) || booking.seats <= 0
+                || booking.roundTrip != (returnGroup != null)
+                || returnGroup != null && (!canBookOnGroup(returnGroup)
+                || returnGroup.groupId.equals(outboundGroup.groupId)
+                || !CampusDataStore.possibleReturnTrips(outboundGroup).stream()
+                .anyMatch(item -> item.groupId.equals(returnGroup.groupId)))) return false;
+        CampusDataStore.TripItem outboundAssignment = findAvailableAssignment(outboundGroup, booking.seats, null);
+        CampusDataStore.TripItem returnAssignment = returnGroup == null ? null
+                : findAvailableAssignment(returnGroup, booking.seats, null);
+        if (outboundAssignment == null || returnGroup != null && returnAssignment == null) return false;
+        booking.trip = outboundAssignment;
+        booking.returnTrip = returnAssignment;
+        booking.busPlate = outboundAssignment.busPlate;
+        booking.totalFare = CampusDataStore.bookingFare(outboundAssignment, returnAssignment,
                 booking.seats, booking.passengerRole);
         CampusDataStore.bookings.add(booking);
         return saveChanges();
@@ -310,24 +361,24 @@ public final class CampusController {
                                                       int seats, boolean roundTrip) {
         if (!ensureDatabase()) return false;
         if (trip == null) return false;
-        int available = CampusDataStore.remainingSeats(trip);
-        if (booking.trip == trip || booking.returnTrip == trip) available += booking.seats;
-        if (seats <= 0 || seats > available
-                || !("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status))) return false;
-        int returnAvailable = returnTrip == null ? Integer.MAX_VALUE : CampusDataStore.remainingSeats(returnTrip);
-        if ((booking.returnTrip == returnTrip || booking.trip == returnTrip) && returnTrip != null) returnAvailable += booking.seats;
-        if (roundTrip != (returnTrip != null) || returnTrip == trip
-                || returnTrip != null && (seats > returnAvailable
-                || !CampusDataStore.possibleReturnTrips(trip).contains(returnTrip))) return false;
+        if (seats <= 0 || !canBookOnGroup(trip)
+                || roundTrip != (returnTrip != null) || returnTrip != null
+                && (!canBookOnGroup(returnTrip) || returnTrip.groupId.equals(trip.groupId)
+                || !CampusDataStore.possibleReturnTrips(trip).stream()
+                .anyMatch(item -> item.groupId.equals(returnTrip.groupId)))) return false;
+        CampusDataStore.TripItem newOutbound = findAvailableAssignment(trip, seats, booking);
+        CampusDataStore.TripItem newReturn = returnTrip == null ? null
+                : findAvailableAssignment(returnTrip, seats, booking);
+        if (newOutbound == null || returnTrip != null && newReturn == null) return false;
         booking.passengerName = name;
         booking.passengerRole = role;
-        booking.trip = trip;
-        booking.returnTrip = returnTrip;
-        booking.routeSummary = trip.routeSummary;
-        booking.busPlate = trip.busPlate;
+        booking.trip = newOutbound;
+        booking.returnTrip = newReturn;
+        booking.routeSummary = newOutbound.routeSummary;
+        booking.busPlate = newOutbound.busPlate;
         booking.seats = seats;
         booking.roundTrip = roundTrip;
-        booking.totalFare = CampusDataStore.bookingFare(trip, returnTrip, seats, role);
+        booking.totalFare = CampusDataStore.bookingFare(newOutbound, newReturn, seats, role);
         return saveChanges();
     }
 
@@ -356,5 +407,34 @@ public final class CampusController {
                                         LocalDateTime startTime, LocalDateTime returnTime) {
         if ("CANCELLED".equals(existing.status)) return false;
         return existing.departureTime.isBefore(returnTime) && startTime.isBefore(existing.returnTime);
+    }
+
+    private static boolean canBookOnGroup(CampusDataStore.TripItem trip) {
+        return trip != null && ("SCHEDULED".equals(trip.status) || "BOARDING".equals(trip.status))
+                && trip.departureTime.isAfter(LocalDateTime.now());
+    }
+
+    private static CampusDataStore.TripItem findAvailableAssignment(CampusDataStore.TripItem group,
+                                                                     int seats,
+                                                                     CampusDataStore.BookingItem ignoredBooking) {
+        if (group == null) return null;
+        return CampusDataStore.assignedBuses(group).stream()
+                .filter(item -> CampusDataStore.findBus(item.busPlate) != null
+                        && "ACTIVE".equals(CampusDataStore.findBus(item.busPlate).status))
+                .filter(item -> availableSeats(item, ignoredBooking) >= seats)
+                .sorted((first, second) -> Integer.compare(
+                        availableSeats(second, ignoredBooking), availableSeats(first, ignoredBooking)))
+                .findFirst().orElse(null);
+    }
+
+    private static int availableSeats(CampusDataStore.TripItem assignment,
+                                      CampusDataStore.BookingItem ignoredBooking) {
+        CampusDataStore.BusItem bus = CampusDataStore.findBus(assignment.busPlate);
+        if (bus == null) return 0;
+        int booked = CampusDataStore.bookings.stream()
+                .filter(item -> item != ignoredBooking
+                        && (item.trip == assignment || item.returnTrip == assignment))
+                .mapToInt(item -> item.seats).sum();
+        return Math.max(0, bus.capacity - booked);
     }
 }
