@@ -139,28 +139,47 @@ public class TripsFrame extends JFrame {
         CampusDataStore.routes.forEach(route::addItem);
         route.addItem("Add a new route...");
         UITheme.styleCombo(route);
+        route.setFont(new java.awt.Font("SansSerif", java.awt.Font.PLAIN, 22));
+        route.setPreferredSize(new Dimension(420, 42));
+        route.setMaximumRowCount(6);
         JList<CampusDataStore.BusItem> buses = new JList<>();
         buses.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        buses.setFont(UITheme.BODY_FONT);
-        buses.setVisibleRowCount(4);
+        buses.setFont(new java.awt.Font("SansSerif", java.awt.Font.PLAIN, 22));
+        buses.setFixedCellHeight(34);
+        buses.setVisibleRowCount(5);
         buses.setCellRenderer((list, value, index, selected, focused) -> {
             JLabel label = new JLabel(value.plateNumber + " · " + value.driverName + " · " + value.capacity + " seats");
-            label.setFont(UITheme.BODY_FONT);
+            label.setFont(new java.awt.Font("SansSerif", java.awt.Font.PLAIN, 22));
             label.setOpaque(true);
             label.setBackground(selected ? UITheme.ACCENT : UITheme.BACKGROUND);
             label.setForeground(UITheme.TEXT);
             return label;
         });
+        JScrollPane busScroll = new JScrollPane(buses);
+        busScroll.setPreferredSize(new Dimension(420, 190));
+        JLabel busHint = UITheme.label("Choose a route to see its available buses.");
+        busHint.setFont(new java.awt.Font("SansSerif", java.awt.Font.PLAIN, 18));
+        JPanel busSelector = new JPanel(new BorderLayout(6, 6));
+        busSelector.setOpaque(false);
+        busSelector.add(busHint, BorderLayout.NORTH);
+        busSelector.add(busScroll, BorderLayout.CENTER);
         LocalDateTime suggested = LocalDateTime.now().plusDays(1).withHour(8).withMinute(0).withSecond(0).withNano(0);
         JTextField departure = UITheme.textField();
         JTextField arrival = UITheme.textField();
         JTextField busAvailable = UITheme.textField();
+        for (JTextField field : List.of(departure, arrival, busAvailable)) {
+            field.setFont(new java.awt.Font("SansSerif", java.awt.Font.PLAIN, 22));
+            field.setPreferredSize(new Dimension(420, 42));
+        }
         departure.setText(suggested.format(INPUT_TIME));
         arrival.setText(suggested.plusHours(1).format(INPUT_TIME));
         busAvailable.setText(suggested.plusMinutes(90).format(INPUT_TIME));
         addDefaultTimeListeners(departure, arrival, busAvailable);
         JComboBox<String> tripType = new JComboBox<>(new String[]{"One-way", "Return"});
         UITheme.styleCombo(tripType);
+        tripType.setFont(new java.awt.Font("SansSerif", java.awt.Font.PLAIN, 22));
+        tripType.setPreferredSize(new Dimension(420, 42));
+        tripType.setMaximumRowCount(2);
         Runnable refreshBuses = () -> {
             Object selectedItem = route.getSelectedItem();
             CampusDataStore.RouteItem selectedRoute = selectedItem instanceof CampusDataStore.RouteItem item
@@ -170,12 +189,20 @@ public class TripsFrame extends JFrame {
             List<CampusDataStore.BusItem> prior = buses.getSelectedValuesList();
             List<CampusDataStore.BusItem> available = new ArrayList<>();
             for (var candidate : CampusDataStore.buses) {
+                boolean driverActive = CampusDataStore.drivers.stream().anyMatch(driver ->
+                        driver.fullName.equals(candidate.driverName) && "ACTIVE".equals(driver.status));
                 boolean timeAvailable = requestedStart == null || requestedReturn == null
                         || CampusController.isTripSlotAvailable(candidate.plateNumber, candidate.driverName,
                         requestedStart, requestedReturn);
-                if ("ACTIVE".equals(candidate.status) && timeAvailable) available.add(candidate);
+                if (selectedRoute != null && selectedRoute.summary().equals(candidate.assignedRoute)
+                        && "ACTIVE".equals(candidate.status) && driverActive && timeAvailable) available.add(candidate);
             }
             buses.setListData(available.toArray(CampusDataStore.BusItem[]::new));
+            busHint.setText(selectedRoute == null
+                    ? "Choose a route to see its available buses."
+                    : available.isEmpty()
+                    ? "No active buses assigned to this route are available at these times."
+                    : "Select one or more active buses assigned to this route.");
             List<Integer> selectedIndices = new ArrayList<>();
             for (int i = 0; i < available.size(); i++) {
                 for (CampusDataStore.BusItem old : prior) {
@@ -193,23 +220,60 @@ public class TripsFrame extends JFrame {
         addRefreshListener(departure, refreshBuses);
         addRefreshListener(busAvailable, refreshBuses);
         refreshBuses.run();
-        JPanel form = new JPanel(new GridLayout(0, 2, 10, 10));
-        form.add(UITheme.label("Route")); form.add(route);
-        form.add(UITheme.label("Buses (select one or more)"));
-        form.add(new JScrollPane(buses));
-        form.add(UITheme.label("Start (yyyy-MM-dd HH:mm)")); form.add(departure);
-        form.add(UITheme.label("Estimated arrival (yyyy-MM-dd HH:mm)")); form.add(arrival);
-        form.add(UITheme.label("Bus available / return (yyyy-MM-dd HH:mm)")); form.add(busAvailable);
-        form.add(UITheme.label("Trip type")); form.add(tripType);
-        int result = JOptionPane.showConfirmDialog(this, form, "Schedule a trip",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (result != JOptionPane.OK_OPTION) return;
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
+        GridBagConstraints constraints = new GridBagConstraints();
+        constraints.insets = new Insets(6, 8, 6, 8);
+        constraints.fill = GridBagConstraints.HORIZONTAL;
+        constraints.anchor = GridBagConstraints.NORTHWEST;
+        addScheduleRow(form, constraints, 0, "Route", route);
+        addScheduleRow(form, constraints, 1, "Buses on this route", busSelector);
+        addScheduleRow(form, constraints, 2, "Start (yyyy-MM-dd HH:mm)", departure);
+        addScheduleRow(form, constraints, 3, "Estimated arrival (yyyy-MM-dd HH:mm)", arrival);
+        addScheduleRow(form, constraints, 4, "Bus return / available (yyyy-MM-dd HH:mm)", busAvailable);
+        addScheduleRow(form, constraints, 5, "Trip type", tripType);
+
+        JTextArea feedback = new JTextArea(2, 48);
+        feedback.setEditable(false);
+        feedback.setFocusable(false);
+        feedback.setLineWrap(true);
+        feedback.setWrapStyleWord(true);
+        feedback.setOpaque(false);
+        feedback.setFont(new java.awt.Font("SansSerif", java.awt.Font.PLAIN, 18));
+        feedback.setForeground(new java.awt.Color(0xB00020));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 8));
+        actions.setOpaque(false);
+        var save = UITheme.button("Schedule");
+        var cancel = UITheme.secondaryButton("Cancel");
+        actions.add(save);
+        actions.add(cancel);
+        JPanel content = new JPanel(new BorderLayout(8, 8));
+        content.add(form, BorderLayout.CENTER);
+        content.add(feedback, BorderLayout.NORTH);
+        content.add(actions, BorderLayout.SOUTH);
+        JDialog dialog = new JDialog(this, "Schedule a trip", true);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setContentPane(content);
+        save.addActionListener(event -> attemptScheduleTrip(dialog, feedback, route, buses, departure,
+                arrival, busAvailable, tripType));
+        cancel.addActionListener(event -> dialog.dispose());
+        dialog.getRootPane().setDefaultButton(save);
+        dialog.pack();
+        dialog.setMinimumSize(new Dimension(Math.max(720, dialog.getWidth()), Math.max(600, dialog.getHeight())));
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
+    }
+
+    private void attemptScheduleTrip(JDialog dialog, JTextArea feedback, JComboBox<Object> route,
+                                     JList<CampusDataStore.BusItem> buses, JTextField departure,
+                                     JTextField arrival, JTextField busAvailable, JComboBox<String> tripType) {
         Object selectedRouteOption = route.getSelectedItem();
         var selectedRoute = selectedRouteOption instanceof CampusDataStore.RouteItem item ? item : null;
         List<CampusDataStore.BusItem> selectedBuses = buses.getSelectedValuesList();
         if (selectedRoute == null || selectedBuses.isEmpty()
-                || selectedBuses.stream().anyMatch(bus -> "Unassigned".equals(bus.driverName))) {
-            UITheme.showError(this, "Choose a route and at least one active bus with an assigned driver.");
+                || selectedBuses.stream().anyMatch(bus -> "Unassigned".equals(bus.driverName)
+                || !selectedRoute.summary().equals(bus.assignedRoute))) {
+            feedback.setText("Choose a route and at least one active bus assigned to that route with an active driver.");
             return;
         }
         LocalDateTime startTime;
@@ -224,7 +288,7 @@ public class TripsFrame extends JFrame {
                 throw new DateTimeParseException("invalid trip schedule", departure.getText(), 0);
             }
         } catch (DateTimeParseException ex) {
-            UITheme.showError(this, "Enter a future start, an arrival after the start, and a bus-available time after arrival. Use yyyy-MM-dd HH:mm.");
+            feedback.setText("Enter a future start, an arrival after the start, and a bus-available time after arrival. Use yyyy-MM-dd HH:mm.");
             return;
         }
         String type = "Return".equals(tripType.getSelectedItem())
@@ -234,10 +298,27 @@ public class TripsFrame extends JFrame {
                         bus.driverName, startTime, endTime, returnTime, type, "SCHEDULED"))
                 .toList();
         if (!CampusController.addTrips(assignments)) {
-            showControllerError("A selected bus or driver is unavailable during this trip, or an assignment is inactive.");
+            String error = CampusController.persistenceError();
+            feedback.setText(error == null
+                    ? "A selected bus or driver is unavailable during this trip, or the bus is no longer assigned to this route."
+                    : error);
             return;
         }
+        dialog.dispose();
         refresh();
+    }
+
+    private static void addScheduleRow(JPanel form, GridBagConstraints constraints, int row,
+                                       String caption, java.awt.Component field) {
+        constraints.gridy = row;
+        constraints.gridx = 0;
+        constraints.weightx = 0.35;
+        JLabel label = UITheme.label(caption);
+        label.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 20));
+        form.add(label, constraints);
+        constraints.gridx = 1;
+        constraints.weightx = 1;
+        form.add(field, constraints);
     }
 
     private void editTripTimes() {

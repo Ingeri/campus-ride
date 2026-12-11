@@ -181,7 +181,8 @@ public final class CampusController {
                     || !trip.returnTime.equals(schedule.returnTime)
                     || !trip.tripType.equals(schedule.tripType)) return false;
             CampusDataStore.BusItem bus = CampusDataStore.findBus(trip.busPlate);
-            if (bus == null || !"ACTIVE".equals(bus.status)
+            if (CampusDataStore.findRoute(trip.routeSummary) == null || bus == null
+                    || !trip.routeSummary.equals(bus.assignedRoute) || !"ACTIVE".equals(bus.status)
                     || !trip.driverName.equals(bus.driverName)
                     || assignedPlates.contains(trip.busPlate) || assignedDrivers.contains(trip.driverName)
                     || !isTripSlotAvailable(trip.busPlate, trip.driverName, trip.departureTime, trip.returnTime)) {
